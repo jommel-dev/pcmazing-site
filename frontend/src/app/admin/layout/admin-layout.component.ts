@@ -31,7 +31,6 @@ export class AdminLayoutComponent implements OnInit {
   readonly sidebarOpen = signal(false);
   readonly sidebarCollapsed = signal(false);
   readonly profileMenuOpen = signal(false);
-  readonly projectTasksFullscreen = signal(this.isProjectTasksRoute());
 
   readonly navSections = computed(() => {
     const user = this.user();
@@ -56,16 +55,10 @@ export class AdminLayoutComponent implements OnInit {
     void this.loadProfile();
 
     this.router.events.pipe(filter((event) => event instanceof NavigationEnd)).subscribe(() => {
-      this.projectTasksFullscreen.set(this.isProjectTasksRoute());
       this.user.set(this.adminAuth.getStoredUser());
       this.closeSidebar();
       this.closeProfileMenu();
     });
-  }
-
-  private isProjectTasksRoute(): boolean {
-    const path = this.router.url.split('?')[0];
-    return path.includes('/admin/projects/') && path.endsWith('/tasks');
   }
 
   ngOnDestroy(): void {

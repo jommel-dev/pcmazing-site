@@ -76,7 +76,7 @@
               project.status }}</span>
           </td>
           <td class="px-4 py-3 text-right whitespace-nowrap">
-            <a [routerLink]="['/admin/projects', project.id, 'tasks']" target="_blank" rel="noopener"
+            <a [routerLink]="['/admin/projects', project.id, 'tasks']"
               (click)="$event.stopPropagation()" class="text-sm font-bold text-pcmazing-500">Tasks</a>
           </td>
         </tr>
@@ -698,7 +698,7 @@
         <a [routerLink]="['/admin/lead-generation', item.prospectId, 'view']" (click)="closeProjectDetails()"
           class="rounded-xl border border-pcmazing-500 px-4 py-2 text-sm font-bold text-pcmazing-500 transition-colors hover:bg-pcmazing-500 hover:text-white">Signed
           contract</a>
-        <a [routerLink]="['/admin/projects', item.id, 'tasks']" target="_blank" rel="noopener"
+        <a [routerLink]="['/admin/projects', item.id, 'tasks']"
           (click)="closeProjectDetails()"
           class="rounded-xl border border-pcmazing-500 bg-pcmazing-500 px-4 py-2 text-sm font-bold text-white transition-colors hover:bg-white hover:text-pcmazing-500">Open
           Tasks</a>

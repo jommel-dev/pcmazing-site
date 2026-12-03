@@ -2,12 +2,11 @@
   [class.dark]="themeService.isDark()" [class.bg-slate-100]="!themeService.isDark()"
   [class.bg-slate-950]="themeService.isDark()" [class.text-slate-100]="themeService.isDark()">
   <div class="admin-print-root flex h-full overflow-hidden">
-    @if (!projectTasksFullscreen() && sidebarOpen()) {
+    @if (sidebarOpen()) {
     <button type="button" class="fixed inset-0 z-30 bg-slate-900/40 lg:hidden" aria-label="Close menu"
       (click)="closeSidebar()"></button>
     }
 
-    @if (!projectTasksFullscreen()) {
     <aside
       class="admin-print-hide fixed inset-y-0 left-0 z-40 flex h-dvh w-72 transform flex-col overflow-hidden border-r border-slate-200 bg-white text-slate-900 transition-all duration-200 lg:static lg:h-full lg:w-[var(--sidebar-width)] lg:translate-x-0 lg:shrink-0 dark:border-slate-800 dark:bg-slate-950 dark:text-white"
       [style.--sidebar-width]="sidebarCollapsed() ? '5rem' : '18rem'" [class.-translate-x-full]="!sidebarOpen()"
@@ -45,7 +44,7 @@
         </div>
       </div>
 
-      <nav class="flex-1 overflow-y-auto py-4" [class.px-2]="sidebarCollapsed()" [class.px-4]="!sidebarCollapsed() ">
+      <nav class="flex-1 overflow-y-auto py-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" [class.px-2]="sidebarCollapsed()" [class.px-4]="!sidebarCollapsed()">
         @if (showAdminDashboardLink()) {
         <a [routerLink]="homeRoute()" routerLinkActive="bg-pcmazing-500 text-white"
           [routerLinkActiveOptions]="{ exact: true }"
@@ -140,10 +139,8 @@
         }
       </nav>
     </aside>
-    }
 
     <div class="admin-print-main flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden lg:ml-0">
-      @if (!projectTasksFullscreen()) {
       <header class="admin-print-hide sticky top-0 z-30 border-b px-4 py-3 backdrop-blur sm:px-6"
         [class.border-slate-200]="!themeService.isDark()" [class.bg-white/95]="!themeService.isDark()"
         [class.border-slate-800]="themeService.isDark()" [class.bg-slate-900/95]="themeService.isDark()">
@@ -245,12 +242,8 @@
           </div>
         </div>
       </header>
-      }
 
-      <main class="admin-print-main flex min-h-0 min-w-0 flex-1 flex-col"
-        [class.overflow-y-auto]="!projectTasksFullscreen()" [class.overflow-hidden]="projectTasksFullscreen()"
-        [class.px-4]="!projectTasksFullscreen()" [class.py-6]="!projectTasksFullscreen()"
-        [class.sm:px-6]="!projectTasksFullscreen()" [class.lg:px-8]="!projectTasksFullscreen()">
+      <main class="admin-print-main flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto px-4 py-6 sm:px-6 lg:px-8">
         <router-outlet />
       </main>
     </div>
