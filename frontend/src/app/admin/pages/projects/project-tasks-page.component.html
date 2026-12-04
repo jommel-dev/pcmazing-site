@@ -82,7 +82,15 @@
     </div>
 
     @if (viewMode() === 'board') {
-      <div class="flex min-h-0 flex-1 gap-3 overflow-x-auto rounded-2xl border border-pcmazing-200 bg-[#e9eff5] p-3 pb-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+      <div class="group relative min-h-0 flex-1 overflow-hidden rounded-2xl">
+      @if (canScrollBoardLeft()) {
+        <button type="button" aria-label="Scroll board left" title="Scroll board left"
+          class="absolute top-1/2 left-3 z-20 inline-flex size-10 -translate-y-1/2 items-center justify-center rounded-full border border-pcmazing-200 bg-white text-pcmazing-600 shadow-lg transition hover:bg-pcmazing-500 hover:text-white"
+          (click)="scrollBoard(-1)">
+          <svg viewBox="0 0 24 24" class="size-5" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6" /></svg>
+        </button>
+      }
+      <div #boardScroller (scroll)="updateBoardScrollButtons()" class="flex h-full min-h-0 gap-3 overflow-x-auto rounded-2xl border border-pcmazing-200 bg-[#e9eff5] p-3 pb-4 scroll-smooth [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         @for (column of columns(); track column.key) {
           <div
             class="flex h-full min-h-0 w-[300px] shrink-0 flex-col rounded-xl border border-pcmazing-200 bg-[#f6f9ff] shadow-sm"
@@ -182,6 +190,7 @@
                   }
                 </div>
               }
+
             </div>
             @if (column.key !== 'epics') {
               <button
@@ -194,6 +203,14 @@
             }
           </div>
         }
+      </div>
+      @if (canScrollBoardRight()) {
+        <button type="button" aria-label="Scroll board right" title="Scroll board right"
+          class="absolute top-1/2 right-3 z-20 inline-flex size-10 -translate-y-1/2 items-center justify-center rounded-full border border-pcmazing-200 bg-white text-pcmazing-600 shadow-lg transition hover:bg-pcmazing-500 hover:text-white"
+          (click)="scrollBoard(1)">
+          <svg viewBox="0 0 24 24" class="size-5" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6" /></svg>
+        </button>
+      }
       </div>
     } @else {
       <div class="flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border border-pcmazing-200 bg-white">

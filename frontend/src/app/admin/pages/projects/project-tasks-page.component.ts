@@ -1,4 +1,4 @@
-import { Component, computed, inject, OnInit, signal } from '@angular/core';
+import { Component, computed, ElementRef, HostListener, inject, OnInit, signal, ViewChild } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
@@ -91,6 +91,10 @@ export class ProjectTasksPageComponent implements OnInit {
   readonly assignees = signal<ProjectUserSummary[]>([]);
 
   readonly viewMode = signal<TasksViewMode>('board');
+  readonly canScrollBoardLeft = signal(false);
+  readonly canScrollBoardRight = signal(false);
+  private boardScrollerElement: HTMLDivElement | null = null;
+  private boardResizeObserver: ResizeObserver | null = null;
   readonly historyLoading = signal(false);
   readonly historyError = signal('');
   readonly historyItems = signal<ProjectTaskActivityItem[]>([]);
@@ -146,6 +150,23 @@ export class ProjectTasksPageComponent implements OnInit {
   ];
   readonly projectId = computed(() => Number(this.route.snapshot.paramMap.get('id')));
 
+  @ViewChild('boardScroller')
+  set boardScroller(ref: ElementRef<HTMLDivElement> | undefined) {
+    this.boardResizeObserver?.disconnect();
+    this.boardResizeObserver = null;
+    this.boardScrollerElement = ref?.nativeElement ?? null;
+    if (this.boardScrollerElement) {
+      if (typeof ResizeObserver !== 'undefined') {
+        this.boardResizeObserver = new ResizeObserver(() => this.updateBoardScrollButtons());
+        this.boardResizeObserver.observe(this.boardScrollerElement);
+      }
+      requestAnimationFrame(() => this.updateBoardScrollButtons());
+    } else {
+      this.canScrollBoardLeft.set(false);
+      this.canScrollBoardRight.set(false);
+    }
+  }
+
   selectedPhase(): ProjectPhaseItem | null {
     const id = this.selectedPhaseId();
     if (id == null) {
@@ -171,9 +192,37 @@ export class ProjectTasksPageComponent implements OnInit {
       return;
     }
     this.viewMode.set(mode);
+    if (mode === 'board') {
+      requestAnimationFrame(() => this.updateBoardScrollButtons());
+    }
     if (mode === 'history') {
       await this.loadHistory(1);
     }
+  }
+
+  scrollBoard(direction: -1 | 1): void {
+    const board = this.boardScrollerElement;
+    if (!board) return;
+
+    board.scrollBy({ left: direction * Math.max(280, board.clientWidth * 0.75), behavior: 'smooth' });
+  }
+
+  updateBoardScrollButtons(): void {
+    const board = this.boardScrollerElement;
+    if (!board) {
+      this.canScrollBoardLeft.set(false);
+      this.canScrollBoardRight.set(false);
+      return;
+    }
+
+    const maxScrollLeft = Math.max(0, board.scrollWidth - board.clientWidth);
+    this.canScrollBoardLeft.set(board.scrollLeft > 2);
+    this.canScrollBoardRight.set(board.scrollLeft < maxScrollLeft - 2);
+  }
+
+  @HostListener('window:resize')
+  onWindowResize(): void {
+    this.updateBoardScrollButtons();
   }
 
   epicsForColumn(status: ProjectBoardStatus): ProjectEpicItem[] {
