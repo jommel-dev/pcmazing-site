@@ -1,36 +1,27 @@
 <section class="flex h-full min-h-0 flex-col gap-3 overflow-hidden p-3 sm:p-4">
-  <div class="hidden shrink-0 px-1">
-    <a routerLink="/admin/projects" class="text-sm font-bold text-pcmazing-500 hover:text-pcmazing-600">← Back to Projects</a>
-  </div>
-
   @if (loading()) {
     <div class="mt-4 flex flex-1 items-center justify-center rounded-2xl border border-slate-200 bg-white text-sm text-slate-500">Loading task board...</div>
   } @else if (error() && !project()) {
     <div class="mt-4 rounded-2xl border border-red-200 bg-red-50 px-5 py-4 text-sm text-red-700">{{ error() }}</div>
   } @else if (project(); as item) {
-    <div class="flex shrink-0 flex-wrap items-center justify-between gap-3 rounded-2xl border border-pcmazing-200 bg-white px-4 py-3 shadow-sm sm:px-5">
-      <div>
-        <p class="text-xs font-bold uppercase tracking-wide text-pcmazing-500">Project · Tasks</p>
-        <h2 class="mt-1 text-2xl font-bold text-slate-900">{{ item.name }}</h2>
-      </div>
-      <div class="flex flex-wrap gap-2">
-        <button type="button" class="rounded-xl bg-pcmazing-500 px-4 py-2 text-sm font-bold text-white" (click)="openCreateModal()">Add task</button>
-      </div>
-    </div>
-
     @if (error()) {
       <div class="mt-3 shrink-0 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">{{ error() }}</div>
     }
 
-    <div class="shrink-0 rounded-2xl border border-pcmazing-200 bg-white px-4 py-3 shadow-sm">
+    <div class="relative shrink-0 rounded-2xl border border-pcmazing-200 bg-white px-4 py-3 shadow-sm">
       <div class="flex flex-nowrap items-end gap-3">
       <div class="min-w-0 flex-1">
-      <p class="mb-2 text-[11px] font-bold uppercase tracking-wide text-slate-500">Phases</p>
+      <div class="mb-2 flex items-center justify-between gap-3">
+        <p class="text-[11px] font-bold uppercase tracking-wide text-slate-500">Phases</p>
+        <a routerLink="/admin/projects" class="inline-flex items-center rounded-lg border border-pcmazing-500 bg-white px-3 py-1.5 text-xs font-semibold text-pcmazing-500 transition hover:bg-pcmazing-500 hover:text-white">
+          Back to Projects
+        </a>
+      </div>
       <div class="flex min-w-0 gap-2 overflow-x-auto pb-1">
         @for (phase of phases(); track phase.id) {
           <button
             type="button"
-            class="rounded-xl border px-3 py-2 text-left transition"
+            class="rounded-xl border px-3 py-2 text-left transition hover:border-pcmazing-500 hover:bg-white hover:text-pcmazing-500"
             [class.border-pcmazing-500]="isPhaseSelected(phase)"
             [class.bg-pcmazing-500]="isPhaseSelected(phase)"
             [class.text-white]="isPhaseSelected(phase)"
@@ -58,16 +49,18 @@
             <span>Target: {{ phase.dueDate }}</span>
           }
           @if (!isCurrentPhase(phase)) {
-            <button type="button" class="font-bold text-pcmazing-500" (click)="setAsCurrentPhase(phase.id)">Set as current phase</button>
+            <button type="button" class="font-bold text-pcmazing-500 transition-colors hover:text-pcmazing-700 hover:underline" (click)="setAsCurrentPhase(phase.id)">Set as current phase</button>
           }
         </div>
       }
       </div>
-      <div class="flex shrink-0 items-end">
+      <div class="flex shrink-0 items-end gap-2">
+      <button type="button" class="rounded-xl bg-pcmazing-500 px-4 py-2 text-sm font-bold text-white transition hover:border hover:border-pcmazing-500 hover:bg-white hover:text-pcmazing-500" (click)="openCreateModal()">Add task</button>
+      
       <div class="inline-flex rounded-xl border border-slate-200 bg-white p-1 shadow-sm">
         <button
           type="button"
-          class="rounded-lg px-3 py-1.5 text-sm font-bold transition"
+          class="rounded-lg border border-transparent px-3 py-1.5 text-sm font-bold transition hover:border-pcmazing-500 hover:bg-white hover:text-pcmazing-500"
           [class.bg-pcmazing-500]="viewMode() === 'board'"
           [class.text-white]="viewMode() === 'board'"
           [class.text-slate-600]="viewMode() !== 'board'"
@@ -77,7 +70,7 @@
         </button>
         <button
           type="button"
-          class="rounded-lg px-3 py-1.5 text-sm font-bold transition"
+          class="rounded-lg border border-transparent px-3 py-1.5 text-sm font-bold transition hover:border-pcmazing-500 hover:bg-white hover:text-pcmazing-500"
           [class.bg-pcmazing-500]="viewMode() === 'history'"
           [class.text-white]="viewMode() === 'history'"
           [class.text-slate-600]="viewMode() !== 'history'"

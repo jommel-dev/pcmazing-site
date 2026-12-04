@@ -21,6 +21,7 @@ import {
   ProjectUserSummary,
 } from '../../services/admin-api.service';
 import { AdminAuthService } from '../../services/admin-auth.service';
+import { AdminPageTitleService } from '../../services/admin-page-title.service';
 import {
   addPendingTaskAttachments,
   dataTransferHasOsFiles,
@@ -44,13 +45,37 @@ type TaskDetailTab = 'details' | 'history';
   selector: 'app-project-tasks-page',
   imports: [CommonModule, FormsModule, RouterLink],
   templateUrl: './project-tasks-page.component.html',
+  styles: [`
+    :host button:not(:disabled) {
+      transition: background-color 160ms ease, border-color 160ms ease, color 160ms ease, box-shadow 160ms ease, transform 160ms ease;
+    }
+    :host button.bg-pcmazing-500:hover {
+      border: 1px solid #0047ff;
+      background-color: #fff;
+      color: #0047ff;
+    }
+    :host button.bg-red-600:hover {
+      border: 1px solid #dc2626;
+      background-color: #fff;
+      color: #dc2626;
+    }
+    :host button.bg-white:hover {
+      border-color: #0047ff;
+      color: #0047ff;
+      box-shadow: 0 2px 8px rgb(0 71 255 / 12%);
+    }
+    :host button:not(:disabled):hover {
+      transform: translateY(-1px);
+    }
+  `],
   host: {
-    class: 'block h-full',
+    class: 'project-task-board block h-full',
   },
 })
 export class ProjectTasksPageComponent implements OnInit {
   private readonly adminApi = inject(AdminApiService);
   private readonly adminAuth = inject(AdminAuthService);
+  private readonly pageTitleService = inject(AdminPageTitleService);
   private readonly route = inject(ActivatedRoute);
 
   readonly loading = signal(true);
@@ -1002,6 +1027,7 @@ export class ProjectTasksPageComponent implements OnInit {
         firstValueFrom(this.adminApi.listProjectTasks(this.projectId())),
       ]);
       this.project.set(projectResponse.data);
+      this.pageTitleService.setTitle(projectResponse.data.name);
       this.applyBoard(boardResponse.data);
 
       const project = projectResponse.data;
