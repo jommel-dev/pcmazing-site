@@ -2,7 +2,7 @@
 // Regenerated when you run `npm start` or `npm run build`.
 
 export const ENV = {
-  API_URL: 'http://192.168.68.115:3000',
+  API_URL: 'http://localhost:3001',
   PUBLIC_SITE_URL: 'http://localhost:4200',
-  BUILD_ID: 'mx7csf15-o1rnim',
+  BUILD_ID: 'mx8bqqjt-3dn74z',
 } as const;
