@@ -1,36 +1,27 @@
 <section class="flex h-full min-h-0 flex-col gap-3 overflow-hidden p-3 sm:p-4">
-  <div class="hidden shrink-0 px-1">
-    <a routerLink="/admin/projects" class="text-sm font-bold text-pcmazing-500 hover:text-pcmazing-600">← Back to Projects</a>
-  </div>
-
   @if (loading()) {
     <div class="mt-4 flex flex-1 items-center justify-center rounded-2xl border border-slate-200 bg-white text-sm text-slate-500">Loading task board...</div>
   } @else if (error() && !project()) {
     <div class="mt-4 rounded-2xl border border-red-200 bg-red-50 px-5 py-4 text-sm text-red-700">{{ error() }}</div>
   } @else if (project(); as item) {
-    <div class="flex shrink-0 flex-wrap items-center justify-between gap-3 rounded-2xl border border-pcmazing-200 bg-white px-4 py-3 shadow-sm sm:px-5">
-      <div>
-        <p class="text-xs font-bold uppercase tracking-wide text-pcmazing-500">Project · Tasks</p>
-        <h2 class="mt-1 text-2xl font-bold text-slate-900">{{ item.name }}</h2>
-      </div>
-      <div class="flex flex-wrap gap-2">
-        <button type="button" class="rounded-xl bg-pcmazing-500 px-4 py-2 text-sm font-bold text-white" (click)="openCreateModal()">Add task</button>
-      </div>
-    </div>
-
     @if (error()) {
       <div class="mt-3 shrink-0 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">{{ error() }}</div>
     }
 
-    <div class="shrink-0 rounded-2xl border border-pcmazing-200 bg-white px-4 py-3 shadow-sm">
+    <div class="relative shrink-0 rounded-2xl border border-pcmazing-200 bg-white px-4 py-3 shadow-sm">
       <div class="flex flex-nowrap items-end gap-3">
       <div class="min-w-0 flex-1">
-      <p class="mb-2 text-[11px] font-bold uppercase tracking-wide text-slate-500">Phases</p>
+      <div class="mb-2 flex items-center justify-between gap-3">
+        <p class="text-[11px] font-bold uppercase tracking-wide text-slate-500">Phases</p>
+        <a routerLink="/admin/projects" class="inline-flex items-center rounded-lg border border-pcmazing-500 bg-white px-3 py-1.5 text-xs font-semibold text-pcmazing-500 transition hover:bg-pcmazing-500 hover:text-white">
+          Back to Projects
+        </a>
+      </div>
       <div class="flex min-w-0 gap-2 overflow-x-auto pb-1">
         @for (phase of phases(); track phase.id) {
           <button
             type="button"
-            class="rounded-xl border px-3 py-2 text-left transition"
+            class="rounded-xl border px-3 py-2 text-left transition hover:border-pcmazing-500 hover:bg-white hover:text-pcmazing-500"
             [class.border-pcmazing-500]="isPhaseSelected(phase)"
             [class.bg-pcmazing-500]="isPhaseSelected(phase)"
             [class.text-white]="isPhaseSelected(phase)"
@@ -58,16 +49,18 @@
             <span>Target: {{ phase.dueDate }}</span>
           }
           @if (!isCurrentPhase(phase)) {
-            <button type="button" class="font-bold text-pcmazing-500" (click)="setAsCurrentPhase(phase.id)">Set as current phase</button>
+            <button type="button" class="font-bold text-pcmazing-500 transition-colors hover:text-pcmazing-700 hover:underline" (click)="setAsCurrentPhase(phase.id)">Set as current phase</button>
           }
         </div>
       }
       </div>
-      <div class="flex shrink-0 items-end">
+      <div class="flex shrink-0 items-end gap-2">
+      <button type="button" class="rounded-xl bg-pcmazing-500 px-4 py-2 text-sm font-bold text-white transition hover:border hover:border-pcmazing-500 hover:bg-white hover:text-pcmazing-500" (click)="openCreateModal()">Add task</button>
+      
       <div class="inline-flex rounded-xl border border-slate-200 bg-white p-1 shadow-sm">
         <button
           type="button"
-          class="rounded-lg px-3 py-1.5 text-sm font-bold transition"
+          class="rounded-lg border border-transparent px-3 py-1.5 text-sm font-bold transition hover:border-pcmazing-500 hover:bg-white hover:text-pcmazing-500"
           [class.bg-pcmazing-500]="viewMode() === 'board'"
           [class.text-white]="viewMode() === 'board'"
           [class.text-slate-600]="viewMode() !== 'board'"
@@ -77,7 +70,7 @@
         </button>
         <button
           type="button"
-          class="rounded-lg px-3 py-1.5 text-sm font-bold transition"
+          class="rounded-lg border border-transparent px-3 py-1.5 text-sm font-bold transition hover:border-pcmazing-500 hover:bg-white hover:text-pcmazing-500"
           [class.bg-pcmazing-500]="viewMode() === 'history'"
           [class.text-white]="viewMode() === 'history'"
           [class.text-slate-600]="viewMode() !== 'history'"
@@ -316,19 +309,24 @@
     }
   }
 
-  @if (modalOpen()) {
-    <div class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4" (click)="closeModal()">
-      <div
-        class="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl bg-white p-6 shadow-xl"
+  @if (modalOpen() && editingTaskId() === null) {
+    <div class="task-drawer-backdrop fixed inset-0 z-50 flex justify-end bg-slate-900/40" (click)="closeModal()">
+      <section
+        class="task-drawer-enter flex h-full w-full max-w-xl flex-col bg-white shadow-2xl"
         (click)="$event.stopPropagation()"
         (paste)="onCreateModalPaste($event)"
       >
-        <h3 class="text-lg font-bold text-slate-900">
-          @if (editingTaskId() === null) { Add task } @else { Edit task }
-        </h3>
-        <p class="mt-1 text-sm text-slate-500">Creates a board card under the selected epic.</p>
+        <header class="flex shrink-0 items-start justify-between gap-3 border-b border-slate-200 px-5 py-4">
+          <div class="min-w-0">
+            <p class="text-xs font-bold uppercase tracking-wide text-pcmazing-500">Add task</p>
+            <p class="mt-1 text-sm text-slate-500">Create a task under the selected epic.</p>
+          </div>
+          <button type="button" class="rounded-lg border px-3 py-1.5 text-sm font-bold text-slate-600"
+            (click)="closeModal()" [disabled]="saving()">Close</button>
+        </header>
 
-        <div class="mt-4 space-y-4">
+        <div class="min-h-0 flex-1 overflow-y-auto px-5 py-4">
+        <div class="space-y-4">
           @if (editingTaskId() === null) {
             <div>
               <label class="mb-1 block text-sm font-semibold">Epic</label>
@@ -487,23 +485,149 @@
             <div class="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{{ modalError() }}</div>
           }
         </div>
+        </div>
 
-        <div class="mt-6 flex justify-end gap-2">
+        <footer class="flex shrink-0 justify-end gap-2 border-t border-slate-200 px-5 py-4">
           <button type="button" class="rounded-xl border px-4 py-2.5 text-sm font-bold" (click)="closeModal()" [disabled]="saving()">Cancel</button>
           <button type="button" class="rounded-xl bg-pcmazing-500 px-4 py-2.5 text-sm font-bold text-white disabled:opacity-50" (click)="saveTask()" [disabled]="saving()">
             @if (saving()) { Saving... } @else { Save task }
           </button>
+        </footer>
+      </section>
+    </div>
+  }
+
+  @if (modalOpen() && editingTaskId() !== null) {
+    <div class="task-drawer-backdrop fixed inset-0 z-50 flex justify-end bg-slate-900/40" (click)="closeModal()">
+      <section class="task-drawer-enter flex h-full w-full max-w-xl flex-col bg-white shadow-2xl" (click)="$event.stopPropagation()"
+        (paste)="onDetailPanelPaste($event)" tabindex="-1">
+        <header class="flex shrink-0 items-start justify-between gap-3 border-b border-slate-200 px-5 py-4">
+          <div class="min-w-0">
+            <p class="text-xs font-bold uppercase tracking-wide text-pcmazing-500">Edit task</p>
+            <h3 class="mt-1 truncate text-xl font-bold text-slate-900">{{ draftTitle() || 'Task' }}</h3>
+          </div>
+          <button type="button" class="rounded-lg border px-3 py-1.5 text-sm font-bold text-slate-600"
+            (click)="closeModal()" [disabled]="saving() || detailSaving()">Close</button>
+        </header>
+
+        <div class="min-h-0 flex-1 space-y-5 overflow-y-auto px-5 py-4">
+          @if (editorLoading()) {
+            <p class="py-8 text-center text-sm text-slate-500">Loading task details...</p>
+          } @else if (editorTask(); as task) {
+            <div class="space-y-4">
+              <div>
+                <label class="mb-1 block text-sm font-semibold">Title</label>
+                <input type="text" class="w-full rounded-xl border px-4 py-2.5 text-sm" [ngModel]="draftTitle()"
+                  (ngModelChange)="draftTitle.set($event)" placeholder="Task title" />
+              </div>
+              <div>
+                <label class="mb-1 block text-sm font-semibold">Description</label>
+                <textarea rows="4" class="w-full rounded-xl border px-4 py-2.5 text-sm" [ngModel]="draftDescription()"
+                  (ngModelChange)="draftDescription.set($event)" placeholder="Task details and acceptance criteria"></textarea>
+              </div>
+              <div class="grid grid-cols-2 gap-3">
+                <div>
+                  <label class="mb-1 block text-sm font-semibold">Status</label>
+                  <select class="w-full rounded-xl border px-4 py-2.5 text-sm" [ngModel]="draftStatus()"
+                    (ngModelChange)="draftStatus.set($event)">
+                    @for (status of taskStatuses; track status) { <option [value]="status">{{ statusLabel(status) }}</option> }
+                  </select>
+                </div>
+                <div>
+                  <label class="mb-1 block text-sm font-semibold">Priority</label>
+                  <select class="w-full rounded-xl border px-4 py-2.5 text-sm" [ngModel]="draftPriority()"
+                    (ngModelChange)="draftPriority.set($event)">
+                    @for (priority of priorities; track priority) { <option [value]="priority">{{ priority }}</option> }
+                  </select>
+                </div>
+              </div>
+              <div>
+                <label class="mb-1 block text-sm font-semibold">Assignee</label>
+                <select class="w-full rounded-xl border px-4 py-2.5 text-sm" [ngModel]="draftAssigneeKey()"
+                  (ngModelChange)="draftAssigneeKey.set($event)">
+                  <option value="">Unassigned</option>
+                  @for (user of assignees(); track user.source + ':' + user.id) {
+                    <option [value]="user.source + ':' + user.id">{{ user.fullName }}</option>
+                  }
+                </select>
+              </div>
+              <div>
+                <label class="mb-1 block text-sm font-semibold">Due date</label>
+                <input type="date" class="w-full rounded-xl border px-4 py-2.5 text-sm" [ngModel]="draftDueDate()"
+                  (ngModelChange)="draftDueDate.set($event)" />
+              </div>
+            </div>
+
+            <section>
+              <h4 class="mb-2 text-sm font-bold text-slate-800">Images and files</h4>
+              <p class="mb-2 text-xs text-slate-500">Add or remove task images here. JPEG, PNG, WebP, or GIF, up to 10 MB.</p>
+              <div class="rounded-xl border-2 border-dashed px-3 py-4 transition"
+                [class.border-slate-300]="!detailImageDropActive()" [class.bg-slate-50]="!detailImageDropActive()"
+                [class.border-pcmazing-500]="detailImageDropActive()" [class.bg-pcmazing-50]="detailImageDropActive()"
+                (dragenter)="onDetailImageDropZoneDragOver($event)" (dragover)="onDetailImageDropZoneDragOver($event)"
+                (dragleave)="onDetailImageDropZoneDragLeave($event)" (drop)="onDetailImageDropZoneDrop($event)">
+                <p class="mb-3 text-center text-sm font-medium text-slate-600">
+                  {{ detailImageDropActive() ? 'Drop images to upload' : 'Drag images here or choose files' }}
+                </p>
+                <div class="flex justify-center">
+                  <label class="cursor-pointer rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50"
+                    [class.pointer-events-none]="detailSaving()" [class.opacity-50]="detailSaving()">
+                    Browse images
+                    <input type="file" class="hidden" accept="image/jpeg,image/png,image/webp,image/gif" multiple
+                      (change)="onAttachmentSelected($event)" [disabled]="detailSaving()" />
+                  </label>
+                </div>
+              </div>
+              @if (detailAttachmentError()) {
+                <p class="mt-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">{{ detailAttachmentError() }}</p>
+              }
+              <div class="mt-3 space-y-2">
+                @for (file of task.attachments; track file.id) {
+                  <div class="flex items-center justify-between gap-3 rounded-xl border border-slate-200 px-3 py-2">
+                    <div class="min-w-0">
+                      <p class="truncate text-sm font-semibold text-slate-800">{{ file.fileName }}</p>
+                      <p class="text-[11px] uppercase text-slate-400">{{ file.kind }} · {{ file.mimeType }}</p>
+                      @if (isImageAttachment(file) && attachmentUrl(file.fileUrl); as url) {
+                        <a [href]="url" target="_blank" rel="noopener" class="mt-1 block">
+                          <img [src]="url" [alt]="file.fileName" class="mt-1 max-h-36 rounded-lg border border-slate-200 object-cover" />
+                        </a>
+                      } @else if (attachmentUrl(file.fileUrl); as url) {
+                        <a [href]="url" target="_blank" rel="noopener" class="text-xs font-bold text-pcmazing-500">Open file</a>
+                      }
+                    </div>
+                    <button type="button" class="shrink-0 text-xs font-bold text-red-600" (click)="deleteAttachment(file)"
+                      [disabled]="detailSaving()">Delete</button>
+                  </div>
+                } @empty {
+                  <p class="rounded-xl border border-dashed border-slate-300 px-3 py-5 text-center text-sm text-slate-400">No images attached.</p>
+                }
+              </div>
+            </section>
+          } @else if (modalError()) {
+            <div class="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{{ modalError() }}</div>
+          }
+          @if (modalError() && editorTask()) {
+            <div class="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{{ modalError() }}</div>
+          }
         </div>
-      </div>
+
+        <footer class="flex shrink-0 justify-end gap-2 border-t border-slate-200 px-5 py-4">
+          <button type="button" class="rounded-xl border px-4 py-2.5 text-sm font-bold" (click)="closeModal()"
+            [disabled]="saving() || detailSaving()">Cancel</button>
+          <button type="button" class="rounded-xl bg-pcmazing-500 px-4 py-2.5 text-sm font-bold text-white disabled:opacity-50"
+            (click)="saveTask()" [disabled]="saving() || editorLoading() || !editorTask()">
+            @if (saving()) { Saving... } @else { Save task }
+          </button>
+        </footer>
+      </section>
     </div>
   }
 
   @if (detailOpen()) {
-    <div class="fixed inset-0 z-50 flex justify-end bg-slate-900/40" (click)="closeDetail()">
+    <div class="task-drawer-backdrop fixed inset-0 z-50 flex justify-end bg-slate-900/40" (click)="closeDetail()">
       <div
-        class="flex h-full w-full max-w-xl flex-col bg-white shadow-2xl"
+        class="task-drawer-enter flex h-full w-full max-w-xl flex-col bg-white shadow-2xl"
         (click)="$event.stopPropagation()"
-        (paste)="onDetailPanelPaste($event)"
         tabindex="-1"
       >
         <div class="flex items-start justify-between gap-3 border-b border-slate-200 px-5 py-4">
@@ -560,6 +684,10 @@
                     <span>{{ task.assignee?.fullName || 'Unassigned' }}</span>
                     <span>{{ task.dueDate || 'No due date' }}</span>
                   </div>
+                  <dl class="mt-3 grid gap-2 border-t border-slate-200 pt-3 text-xs sm:grid-cols-2">
+                    <div><dt class="text-slate-400">Created</dt><dd class="mt-0.5 font-medium text-slate-600">{{ task.createdAt | date: 'medium' }}</dd></div>
+                    <div><dt class="text-slate-400">Last updated</dt><dd class="mt-0.5 font-medium text-slate-600">{{ task.updatedAt | date: 'medium' }}</dd></div>
+                  </dl>
                   <div class="mt-3 flex gap-2">
                     <button type="button" class="text-xs font-bold text-pcmazing-500" (click)="openEditModal(task)">Edit task</button>
                     <button type="button" class="text-xs font-bold text-red-600" (click)="deleteTask(task)">Delete</button>
@@ -568,55 +696,6 @@
 
                 <div>
                   <h4 class="mb-2 text-sm font-bold text-slate-800">Evidence & files</h4>
-                  <p class="mb-2 text-xs text-slate-500">
-                    Drag & drop images here, browse, or paste a screenshot. JPEG, PNG, WebP, or GIF · max 10MB · originals as-is.
-                  </p>
-                  <div
-                    class="mb-3 rounded-xl border-2 border-dashed px-3 py-3 transition"
-                    [class.border-slate-300]="!detailImageDropActive()"
-                    [class.bg-slate-50]="!detailImageDropActive()"
-                    [class.border-pcmazing-500]="detailImageDropActive()"
-                    [class.bg-pcmazing-50]="detailImageDropActive()"
-                    [class.ring-2]="detailImageDropActive()"
-                    [class.ring-pcmazing-200]="detailImageDropActive()"
-                    (dragenter)="onDetailImageDropZoneDragOver($event)"
-                    (dragover)="onDetailImageDropZoneDragOver($event)"
-                    (dragleave)="onDetailImageDropZoneDragLeave($event)"
-                    (drop)="onDetailImageDropZoneDrop($event)"
-                  >
-                    <div class="flex flex-col items-center justify-center gap-2 px-2 py-6 text-center">
-                      <p class="text-sm font-semibold text-slate-700">
-                        @if (detailImageDropActive()) {
-                          Drop images to upload
-                        } @else if (detailSaving()) {
-                          Uploading...
-                        } @else {
-                          Drag & drop images here
-                        }
-                      </p>
-                      <p class="text-xs text-slate-400">or</p>
-                      <label
-                        class="cursor-pointer rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50"
-                        [class.pointer-events-none]="detailSaving()"
-                        [class.opacity-50]="detailSaving()"
-                      >
-                        Browse files
-                        <input
-                          type="file"
-                          class="hidden"
-                          accept="image/jpeg,image/png,image/webp,image/gif"
-                          multiple
-                          (change)="onAttachmentSelected($event)"
-                          [disabled]="detailSaving()"
-                        />
-                      </label>
-                    </div>
-                  </div>
-                  @if (detailAttachmentError()) {
-                    <div class="mb-3 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
-                      {{ detailAttachmentError() }}
-                    </div>
-                  }
                   <div class="space-y-2">
                     @for (file of task.attachments; track file.id) {
                       <div class="flex items-center justify-between gap-3 rounded-xl border border-slate-200 px-3 py-2">
@@ -631,10 +710,9 @@
                             <a [href]="url" target="_blank" rel="noopener" class="text-xs font-bold text-pcmazing-500">Open file</a>
                           }
                         </div>
-                        <button type="button" class="text-xs font-bold text-red-600" (click)="deleteAttachment(file)" [disabled]="detailSaving()">Delete</button>
                       </div>
                     } @empty {
-                      <p class="rounded-xl border border-dashed border-slate-300 px-3 py-4 text-center text-xs text-slate-400">No screenshots or files yet.</p>
+                      <p class="rounded-xl border border-dashed border-slate-300 px-3 py-4 text-center text-xs text-slate-400">No images or files attached.</p>
                     }
                   </div>
                 </div>
@@ -645,7 +723,7 @@
                     @for (comment of task.comments; track comment.id) {
                       <div class="rounded-xl border border-slate-200 px-3 py-2">
                         <p class="whitespace-pre-wrap text-sm text-slate-700">{{ comment.body }}</p>
-                        <p class="mt-1 text-[11px] text-slate-400">{{ comment.createdAt }}</p>
+                        <p class="mt-1 text-[11px] text-slate-400">{{ comment.authorName || 'Unknown user' }} · {{ comment.createdAt | date: 'medium' }}</p>
                       </div>
                     } @empty {
                       <p class="rounded-xl border border-dashed border-slate-300 px-3 py-4 text-center text-xs text-slate-400">No comments yet.</p>
@@ -764,6 +842,37 @@
           }
         </div>
       </div>
+    </div>
+  }
+
+  @if (taskToDelete(); as task) {
+    <div class="fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/50 p-4"
+      (click)="cancelDeleteTask()">
+      <section role="alertdialog" aria-modal="true" aria-labelledby="delete-task-title"
+        class="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl"
+        (click)="$event.stopPropagation()">
+        <div class="flex items-start gap-4">
+          <div class="flex size-11 shrink-0 items-center justify-center rounded-full bg-red-50 text-red-600">
+            <svg viewBox="0 0 24 24" class="size-5" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <path d="M12 8v4m0 4h.01M10.3 3.9 1.8 18.6A1.6 1.6 0 0 0 3.2 21h17.6a1.6 1.6 0 0 0 1.4-2.4L13.7 3.9a2 2 0 0 0-3.4 0Z" />
+            </svg>
+          </div>
+          <div class="min-w-0">
+            <h2 id="delete-task-title" class="text-lg font-bold text-slate-900">Delete this task?</h2>
+            <p class="mt-2 text-sm text-slate-600">
+              “{{ task.title }}” will be permanently removed, along with its comments and attachment records.
+            </p>
+          </div>
+        </div>
+        <div class="mt-6 flex justify-end gap-2">
+          <button type="button" class="rounded-xl border border-slate-300 px-4 py-2 text-sm font-bold text-slate-700 hover:bg-slate-50"
+            (click)="cancelDeleteTask()" [disabled]="deletingTask()">Cancel</button>
+          <button type="button" class="rounded-xl border border-red-600 bg-red-600 px-4 py-2 text-sm font-bold text-white transition hover:bg-white hover:text-red-600 disabled:opacity-50"
+            (click)="confirmDeleteTask()" [disabled]="deletingTask()">
+            @if (deletingTask()) { Deleting... } @else { Delete task }
+          </button>
+        </div>
+      </section>
     </div>
   }
 </section>

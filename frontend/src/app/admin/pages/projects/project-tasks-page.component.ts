@@ -1,4 +1,5 @@
 import { Component, computed, inject, OnInit, signal } from '@angular/core';
+import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { HttpErrorResponse } from '@angular/common/http';
@@ -20,6 +21,7 @@ import {
   ProjectUserSummary,
 } from '../../services/admin-api.service';
 import { AdminAuthService } from '../../services/admin-auth.service';
+import { AdminPageTitleService } from '../../services/admin-page-title.service';
 import {
   addPendingTaskAttachments,
   dataTransferHasOsFiles,
@@ -41,15 +43,39 @@ type TaskDetailTab = 'details' | 'history';
 
 @Component({
   selector: 'app-project-tasks-page',
-  imports: [FormsModule, RouterLink],
+  imports: [CommonModule, FormsModule, RouterLink],
   templateUrl: './project-tasks-page.component.html',
+  styles: [`
+    :host button:not(:disabled) {
+      transition: background-color 160ms ease, border-color 160ms ease, color 160ms ease, box-shadow 160ms ease, transform 160ms ease;
+    }
+    :host button.bg-pcmazing-500:hover {
+      border: 1px solid #0047ff;
+      background-color: #fff;
+      color: #0047ff;
+    }
+    :host button.bg-red-600:hover {
+      border: 1px solid #dc2626;
+      background-color: #fff;
+      color: #dc2626;
+    }
+    :host button.bg-white:hover {
+      border-color: #0047ff;
+      color: #0047ff;
+      box-shadow: 0 2px 8px rgb(0 71 255 / 12%);
+    }
+    :host button:not(:disabled):hover {
+      transform: translateY(-1px);
+    }
+  `],
   host: {
-    class: 'block h-full',
+    class: 'project-task-board block h-full',
   },
 })
 export class ProjectTasksPageComponent implements OnInit {
   private readonly adminApi = inject(AdminApiService);
   private readonly adminAuth = inject(AdminAuthService);
+  private readonly pageTitleService = inject(AdminPageTitleService);
   private readonly route = inject(ActivatedRoute);
 
   readonly loading = signal(true);
@@ -74,6 +100,10 @@ export class ProjectTasksPageComponent implements OnInit {
 
   readonly modalOpen = signal(false);
   readonly editingTaskId = signal<number | null>(null);
+  readonly editorTask = signal<ProjectTaskDetail | null>(null);
+  readonly editorLoading = signal(false);
+  readonly taskToDelete = signal<ProjectTaskItem | null>(null);
+  readonly deletingTask = signal(false);
   readonly modalError = signal('');
   readonly draftEpicId = signal<number | null>(null);
   readonly draftTitle = signal('');
@@ -301,6 +331,8 @@ export class ProjectTasksPageComponent implements OnInit {
     }
     this.clearPendingCreateAttachments();
     this.editingTaskId.set(null);
+    this.editorTask.set(null);
+    this.editorLoading.set(false);
     this.draftEpicId.set(targetEpicId);
     this.draftTitle.set('');
     this.draftDescription.set('');
@@ -312,7 +344,10 @@ export class ProjectTasksPageComponent implements OnInit {
     this.modalOpen.set(true);
   }
 
-  openEditModal(task: ProjectTaskItem): void {
+  async openEditModal(task: ProjectTaskItem): Promise<void> {
+    if (this.detailOpen()) {
+      this.closeDetail();
+    }
     this.clearPendingCreateAttachments();
     this.editingTaskId.set(task.id);
     this.draftEpicId.set(task.epicId);
@@ -325,13 +360,48 @@ export class ProjectTasksPageComponent implements OnInit {
     );
     this.draftDueDate.set(task.dueDate ?? '');
     this.modalError.set('');
+    this.detailAttachmentError.set('');
+    this.detailImageDropActive.set(false);
+    this.detailTab.set('details');
+    this.editorTask.set(null);
+    this.editorLoading.set(true);
     this.modalOpen.set(true);
+
+    try {
+      const response = await firstValueFrom(
+        this.adminApi.getProjectTaskDetail(this.projectId(), task.id),
+      );
+      const detail = response.data;
+      this.editorTask.set({
+        ...detail,
+        id: Number(detail.id),
+        epicId: detail.epicId == null ? null : Number(detail.epicId),
+        comments: (detail.comments ?? []).map((comment) => ({
+          ...comment,
+          id: Number(comment.id),
+          taskId: Number(comment.taskId),
+        })),
+        attachments: (detail.attachments ?? []).map((file) => ({
+          ...file,
+          id: Number(file.id),
+          taskId: Number(file.taskId),
+        })),
+      });
+    } catch {
+      this.modalError.set('Unable to load task attachments.');
+    } finally {
+      this.editorLoading.set(false);
+    }
   }
 
   closeModal(): void {
     this.clearPendingCreateAttachments();
     this.modalOpen.set(false);
     this.modalError.set('');
+    this.editorTask.set(null);
+    this.editorLoading.set(false);
+    this.detailAttachmentError.set('');
+    this.detailImageDropActive.set(false);
   }
 
   onCreateAttachmentsSelected(event: Event): void {
@@ -515,7 +585,7 @@ export class ProjectTasksPageComponent implements OnInit {
         await this.reloadBoard(this.selectedPhaseId());
         if (uploadSummary.failed > 0) {
           this.error.set(
-            `Task created, but ${uploadSummary.failed} of ${uploadSummary.total} image(s) failed to upload. Open the task and use Evidence & files to retry.`,
+            `Task created, but ${uploadSummary.failed} of ${uploadSummary.total} image(s) failed to upload. Open the task and choose Edit task to retry.`,
           );
         } else {
           this.error.set('');
@@ -533,9 +603,6 @@ export class ProjectTasksPageComponent implements OnInit {
         );
         this.closeModal();
         await this.reloadBoard(this.selectedPhaseId());
-        if (this.detailOpen()) {
-          await this.openTaskDetail(editId);
-        }
       }
     } catch {
       this.modalError.set('Unable to save task.');
@@ -544,18 +611,33 @@ export class ProjectTasksPageComponent implements OnInit {
     }
   }
 
-  async deleteTask(task: ProjectTaskItem): Promise<void> {
-    if (!confirm(`Delete task "${task.title}"?`)) {
+  deleteTask(task: ProjectTaskItem): void {
+    this.taskToDelete.set(task);
+  }
+
+  cancelDeleteTask(): void {
+    if (!this.deletingTask()) {
+      this.taskToDelete.set(null);
+    }
+  }
+
+  async confirmDeleteTask(): Promise<void> {
+    const task = this.taskToDelete();
+    if (!task || this.deletingTask()) {
       return;
     }
+    this.deletingTask.set(true);
     try {
       await firstValueFrom(this.adminApi.deleteProjectTask(this.projectId(), task.id));
       if (this.detailTask()?.id === task.id) {
         this.closeDetail();
       }
+      this.taskToDelete.set(null);
       await this.reloadBoard(this.selectedPhaseId());
     } catch {
       this.error.set('Unable to delete task.');
+    } finally {
+      this.deletingTask.set(false);
     }
   }
 
@@ -725,11 +807,12 @@ export class ProjectTasksPageComponent implements OnInit {
   }
 
   async deleteAttachment(attachment: ProjectTaskAttachmentItem): Promise<void> {
-    const task = this.detailTask();
+    const task = this.editorTask();
     if (!task || !confirm(`Delete "${attachment.fileName}"?`)) {
       return;
     }
     this.detailSaving.set(true);
+    this.detailAttachmentError.set('');
     try {
       await firstValueFrom(
         this.adminApi.deleteProjectTaskAttachment(
@@ -738,10 +821,10 @@ export class ProjectTasksPageComponent implements OnInit {
           attachment.id,
         ),
       );
-      await this.refreshDetailAfterMutation(task.id);
+      await this.refreshEditorTaskAfterMutation(task.id);
       await this.reloadBoard(this.selectedPhaseId());
     } catch {
-      this.detailError.set('Unable to delete attachment.');
+      this.detailAttachmentError.set('Unable to delete attachment.');
     } finally {
       this.detailSaving.set(false);
     }
@@ -944,6 +1027,7 @@ export class ProjectTasksPageComponent implements OnInit {
         firstValueFrom(this.adminApi.listProjectTasks(this.projectId())),
       ]);
       this.project.set(projectResponse.data);
+      this.pageTitleService.setTitle(projectResponse.data.name);
       this.applyBoard(boardResponse.data);
 
       const project = projectResponse.data;
@@ -1055,7 +1139,7 @@ export class ProjectTasksPageComponent implements OnInit {
   }
 
   private async uploadDetailAttachments(files: File[]): Promise<void> {
-    const task = this.detailTask();
+    const task = this.editorTask();
     if (!task || !files.length) {
       return;
     }
@@ -1077,7 +1161,6 @@ export class ProjectTasksPageComponent implements OnInit {
     }
 
     this.detailSaving.set(true);
-    this.detailError.set('');
     this.detailAttachmentError.set(errors[0] ?? '');
     let failed = 0;
     try {
@@ -1090,7 +1173,7 @@ export class ProjectTasksPageComponent implements OnInit {
           failed += 1;
         }
       }
-      await this.refreshDetailAfterMutation(task.id);
+      await this.refreshEditorTaskAfterMutation(task.id);
       await this.reloadBoard(this.selectedPhaseId());
       if (failed > 0) {
         this.detailAttachmentError.set(
@@ -1100,10 +1183,32 @@ export class ProjectTasksPageComponent implements OnInit {
         this.detailAttachmentError.set('');
       }
     } catch {
-      this.detailError.set('Unable to upload attachment.');
+      this.detailAttachmentError.set('Unable to upload attachment.');
     } finally {
       this.detailSaving.set(false);
     }
+  }
+
+  private async refreshEditorTaskAfterMutation(taskId: number): Promise<void> {
+    const response = await firstValueFrom(
+      this.adminApi.getProjectTaskDetail(this.projectId(), taskId),
+    );
+    const detail = response.data;
+    this.editorTask.set({
+      ...detail,
+      id: Number(detail.id),
+      epicId: detail.epicId == null ? null : Number(detail.epicId),
+      comments: (detail.comments ?? []).map((comment) => ({
+        ...comment,
+        id: Number(comment.id),
+        taskId: Number(comment.taskId),
+      })),
+      attachments: (detail.attachments ?? []).map((file) => ({
+        ...file,
+        id: Number(file.id),
+        taskId: Number(file.taskId),
+      })),
+    });
   }
 
   private async refreshDetailAfterMutation(taskId: number): Promise<void> {

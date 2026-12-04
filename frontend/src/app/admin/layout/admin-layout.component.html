@@ -155,13 +155,8 @@
                 <path d="M4 7h16M4 12h16M4 17h16" />
               </svg>
             </button>
-            <div class="min-w-0">
-              <p class="text-xs font-bold tracking-[0.15em] text-pcmazing-500 uppercase">MyPortal</p>
-              <p class="truncate text-sm" [class.text-slate-500]="!themeService.isDark()"
-                [class.text-slate-400]="themeService.isDark()">
-                PCmazing
-              </p>
-            </div>
+            <h1 class="truncate text-lg font-semibold" [class.text-slate-900]="!themeService.isDark()"
+              [class.text-white]="themeService.isDark()">{{ pageTitle() }}</h1>
           </div>
 
           <div class="flex items-center gap-3">

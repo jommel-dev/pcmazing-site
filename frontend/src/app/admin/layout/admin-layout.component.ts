@@ -1,6 +1,7 @@
 import { DOCUMENT } from '@angular/common';
 import { Component, HostListener, OnDestroy, Renderer2, computed, inject, OnInit, signal } from '@angular/core';
 import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
+import { Title } from '@angular/platform-browser';
 import { filter } from 'rxjs/operators';
 import { firstValueFrom } from 'rxjs';
 import { filterNavSectionsForRole } from '../data/admin-modules.data';
@@ -13,6 +14,7 @@ import {
 import { AdminApiService } from '../services/admin-api.service';
 import { AdminAuthService } from '../services/admin-auth.service';
 import { AdminThemeService } from '../services/admin-theme.service';
+import { AdminPageTitleService } from '../services/admin-page-title.service';
 
 @Component({
   selector: 'app-admin-layout',
@@ -23,6 +25,8 @@ export class AdminLayoutComponent implements OnInit {
   private readonly adminAuth = inject(AdminAuthService);
   private readonly adminApi = inject(AdminApiService);
   private readonly router = inject(Router);
+  private readonly titleService = inject(Title);
+  private readonly pageTitleService = inject(AdminPageTitleService);
   private readonly renderer = inject(Renderer2);
   private readonly document = inject(DOCUMENT);
   readonly themeService = inject(AdminThemeService);
@@ -31,6 +35,7 @@ export class AdminLayoutComponent implements OnInit {
   readonly sidebarOpen = signal(false);
   readonly sidebarCollapsed = signal(false);
   readonly profileMenuOpen = signal(false);
+  readonly pageTitle = this.pageTitleService.title;
 
   readonly navSections = computed(() => {
     const user = this.user();
@@ -52,13 +57,32 @@ export class AdminLayoutComponent implements OnInit {
 
   ngOnInit(): void {
     this.renderer.addClass(this.document.body, 'admin-shell-active');
+    this.pageTitleService.setTitle(this.getPageTitle());
     void this.loadProfile();
 
     this.router.events.pipe(filter((event) => event instanceof NavigationEnd)).subscribe(() => {
+      this.pageTitleService.setTitle(this.getPageTitle());
       this.user.set(this.adminAuth.getStoredUser());
       this.closeSidebar();
       this.closeProfileMenu();
     });
+  }
+
+  private getPageTitle(): string {
+    let route = this.router.routerState.snapshot.root;
+    let routeTitle = '';
+
+    while (route) {
+      if (typeof route.title === 'string' && route.title.trim()) {
+        routeTitle = route.title;
+      }
+      const child = route.firstChild;
+      if (!child) break;
+      route = child;
+    }
+
+    const title = routeTitle || this.titleService.getTitle();
+    return title.replace(/\s*\|\s*PCMazing(?: Admin)?$/i, '').trim() || 'Admin';
   }
 
   ngOnDestroy(): void {
