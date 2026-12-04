@@ -9,14 +9,12 @@
     }
 
     <div class="relative shrink-0 rounded-2xl border border-pcmazing-200 bg-white px-4 py-3 shadow-sm">
+      <a routerLink="/admin/projects" class="absolute top-4 right-5 z-10 inline-flex items-center rounded-lg border border-pcmazing-500 bg-white px-3 py-1.5 text-xs font-semibold text-pcmazing-500 transition hover:bg-pcmazing-500 hover:text-white">
+        Back to Projects
+      </a>
       <div class="flex flex-nowrap items-end gap-3">
       <div class="min-w-0 flex-1">
-      <div class="mb-2 flex items-center justify-between gap-3">
-        <p class="text-[11px] font-bold uppercase tracking-wide text-slate-500">Phases</p>
-        <a routerLink="/admin/projects" class="inline-flex items-center rounded-lg border border-pcmazing-500 bg-white px-3 py-1.5 text-xs font-semibold text-pcmazing-500 transition hover:bg-pcmazing-500 hover:text-white">
-          Back to Projects
-        </a>
-      </div>
+      <p class="mb-2 text-[11px] font-bold uppercase tracking-wide text-slate-500">Phases</p>
       <div class="flex min-w-0 gap-2 overflow-x-auto pb-1">
         @for (phase of phases(); track phase.id) {
           <button
