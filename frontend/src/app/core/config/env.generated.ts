@@ -4,5 +4,5 @@
 export const ENV = {
   API_URL: 'http://192.168.68.114:3000',
   PUBLIC_SITE_URL: 'http://localhost:4200',
-  BUILD_ID: 'mx8d0471-elmz3n',
+  BUILD_ID: 'mx8m3hqo-b3alfg',
 } as const;

@@ -83,6 +83,13 @@ export class ProjectTasksPageComponent implements OnInit {
   readonly error = signal('');
   readonly project = signal<ProjectDetail | null>(null);
   readonly columns = signal<Array<{ key: ProjectBoardStatus; label: string }>>([]);
+  readonly creatingColumn = signal(false);
+  readonly columnModalOpen = signal(false);
+  readonly columnModalMode = signal<'create' | 'rename'>('create');
+  readonly columnNameDraft = signal('');
+  readonly suggestedColumnName = signal('Column 1');
+  readonly editingColumnKey = signal<string | null>(null);
+  readonly columnNameError = signal('');
   readonly phases = signal<ProjectPhaseItem[]>([]);
   readonly epics = signal<ProjectEpicItem[]>([]);
   readonly tasks = signal<ProjectTaskItem[]>([]);
@@ -140,14 +147,11 @@ export class ProjectTasksPageComponent implements OnInit {
 
   readonly dragging = signal<DragPayload | null>(null);
   readonly priorities: ProjectTaskPriority[] = ['low', 'medium', 'high', 'urgent'];
-  readonly taskStatuses: ProjectTaskStatus[] = [
-    'backlog',
-    'todo',
-    'in_progress',
-    'in_review',
-    'testing',
-    'done',
-  ];
+  readonly taskStatuses = computed(() =>
+    this.columns()
+      .map((column) => column.key)
+      .filter((key): key is ProjectTaskStatus => key !== 'epics'),
+  );
   readonly projectId = computed(() => Number(this.route.snapshot.paramMap.get('id')));
 
   @ViewChild('boardScroller')
@@ -223,6 +227,68 @@ export class ProjectTasksPageComponent implements OnInit {
   @HostListener('window:resize')
   onWindowResize(): void {
     this.updateBoardScrollButtons();
+  }
+
+  openAddTaskColumnModal(): void {
+    const customColumnCount = this.columns().filter((column) => column.key.startsWith('custom_')).length;
+    const suggestedTitle = `Column ${customColumnCount + 1}`;
+    this.columnModalMode.set('create');
+    this.editingColumnKey.set(null);
+    this.suggestedColumnName.set(suggestedTitle);
+    this.columnNameDraft.set(suggestedTitle);
+    this.columnNameError.set('');
+    this.columnModalOpen.set(true);
+  }
+
+  openRenameTaskColumnModal(column: { key: ProjectBoardStatus; label: string }): void {
+    this.columnModalMode.set('rename');
+    this.editingColumnKey.set(column.key);
+    this.suggestedColumnName.set(column.label);
+    this.columnNameDraft.set(column.label);
+    this.columnNameError.set('');
+    this.columnModalOpen.set(true);
+  }
+
+  closeTaskColumnModal(): void {
+    if (!this.creatingColumn()) {
+      this.columnModalOpen.set(false);
+      this.columnNameError.set('');
+    }
+  }
+
+  async saveTaskColumn(): Promise<void> {
+    const title = this.columnNameDraft().trim() ||
+      (this.columnModalMode() === 'create' ? this.suggestedColumnName() : '');
+    if (!title) {
+      this.columnNameError.set('Enter a name for this column.');
+      return;
+    }
+
+    this.creatingColumn.set(true);
+    this.columnNameError.set('');
+    try {
+      if (this.columnModalMode() === 'create') {
+        const response = await firstValueFrom(
+          this.adminApi.createProjectTaskColumn(this.projectId(), { title }),
+        );
+        this.columns.update((columns) => [...columns, response.data]);
+        requestAnimationFrame(() => this.updateBoardScrollButtons());
+      } else {
+        const key = this.editingColumnKey();
+        if (!key) return;
+        const response = await firstValueFrom(
+          this.adminApi.updateProjectTaskColumn(this.projectId(), key, { title }),
+        );
+        this.columns.update((columns) =>
+          columns.map((column) => column.key === response.data.key ? response.data : column),
+        );
+      }
+      this.columnModalOpen.set(false);
+    } catch (error: unknown) {
+      this.columnNameError.set(this.readError(error, 'Unable to save the column name.'));
+    } finally {
+      this.creatingColumn.set(false);
+    }
   }
 
   epicsForColumn(status: ProjectBoardStatus): ProjectEpicItem[] {

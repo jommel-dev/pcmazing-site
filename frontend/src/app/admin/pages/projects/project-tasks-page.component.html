@@ -99,7 +99,16 @@
           >
             <div class="flex shrink-0 items-center justify-between gap-2 px-3 pb-2 pt-3">
               <div>
-                <p class="text-sm font-bold text-slate-800">{{ column.label }}</p>
+                <div class="flex items-center gap-1.5">
+                  <p class="text-sm font-bold text-slate-800">{{ column.label }}</p>
+                  <button type="button" class="inline-flex size-6 items-center justify-center rounded-md text-slate-400 transition hover:bg-pcmazing-50 hover:text-pcmazing-600"
+                    [attr.aria-label]="'Rename ' + column.label" [attr.title]="'Rename ' + column.label"
+                    (click)="openRenameTaskColumnModal(column); $event.stopPropagation()">
+                    <svg viewBox="0 0 24 24" class="size-3.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="m16 4 4 4M4 20l4-.8L19.2 8a2.1 2.1 0 0 0-3-3L5 16.2 4 20Z" />
+                    </svg>
+                  </button>
+                </div>
                 <p class="mt-0.5 text-xs text-slate-500">
                   @if (column.key === 'epics') {
                     @if (selectedPhase(); as phase) {
@@ -203,6 +212,11 @@
             }
           </div>
         }
+        <button type="button"
+          class="flex h-full min-h-0 w-[260px] shrink-0 items-center justify-center rounded-xl border border-dashed border-pcmazing-300 bg-white/70 px-4 py-6 text-sm font-semibold text-pcmazing-600 shadow-sm transition hover:border-pcmazing-500 hover:bg-white hover:shadow-md disabled:cursor-wait disabled:opacity-60"
+          [disabled]="creatingColumn()" (click)="openAddTaskColumnModal()">
+          + Add column
+        </button>
       </div>
       @if (canScrollBoardRight()) {
         <button type="button" aria-label="Scroll board right" title="Scroll board right"
@@ -364,7 +378,7 @@
             <div>
               <label class="mb-1 block text-sm font-semibold">Column</label>
               <select class="w-full rounded-xl border px-4 py-2.5 text-sm" [ngModel]="draftStatus()" (ngModelChange)="draftStatus.set($event)">
-                @for (status of taskStatuses; track status) {
+                @for (status of taskStatuses(); track status) {
                   <option [value]="status">{{ statusLabel(status) }}</option>
                 }
               </select>
@@ -545,7 +559,7 @@
                   <label class="mb-1 block text-sm font-semibold">Status</label>
                   <select class="w-full rounded-xl border px-4 py-2.5 text-sm" [ngModel]="draftStatus()"
                     (ngModelChange)="draftStatus.set($event)">
-                    @for (status of taskStatuses; track status) { <option [value]="status">{{ statusLabel(status) }}</option> }
+                    @for (status of taskStatuses(); track status) { <option [value]="status">{{ statusLabel(status) }}</option> }
                   </select>
                 </div>
                 <div>
@@ -857,6 +871,40 @@
           }
         </div>
       </div>
+    </div>
+  }
+
+  @if (columnModalOpen()) {
+    <div class="fixed inset-0 z-[70] flex items-center justify-center bg-slate-950/50 p-4"
+      (click)="closeTaskColumnModal()">
+      <section role="dialog" aria-modal="true" aria-labelledby="task-column-modal-title"
+        class="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl"
+        (click)="$event.stopPropagation()">
+        <h2 id="task-column-modal-title" class="text-lg font-bold text-slate-900">
+          {{ columnModalMode() === 'create' ? 'Add Kanban column' : 'Rename Kanban column' }}
+        </h2>
+        <p class="mt-1 text-sm text-slate-500">
+          {{ columnModalMode() === 'create' ? 'Choose a name for the new column.' : 'Update the name shown on this column.' }}
+        </p>
+        <form (ngSubmit)="saveTaskColumn()">
+          <label for="task-column-name" class="mt-5 mb-1 block text-sm font-semibold text-slate-700">Column name</label>
+          <input id="task-column-name" type="text" maxlength="100" autofocus
+            class="w-full rounded-xl border border-slate-300 px-4 py-2.5 text-sm outline-none transition focus:border-pcmazing-500 focus:ring-2 focus:ring-pcmazing-100"
+            [ngModel]="columnNameDraft()" (ngModelChange)="columnNameDraft.set($event)"
+            name="columnName" [placeholder]="suggestedColumnName()" (keydown.escape)="closeTaskColumnModal()" />
+          @if (columnNameError()) {
+            <p class="mt-2 text-sm text-red-600">{{ columnNameError() }}</p>
+          }
+          <div class="mt-6 flex justify-end gap-2">
+            <button type="button" class="rounded-xl border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700 transition hover:border-pcmazing-500 hover:text-pcmazing-600"
+              (click)="closeTaskColumnModal()" [disabled]="creatingColumn()">Cancel</button>
+            <button type="submit" class="rounded-xl border border-pcmazing-500 bg-pcmazing-500 px-4 py-2 text-sm font-semibold text-white transition hover:bg-white hover:text-pcmazing-500 disabled:opacity-60"
+              [disabled]="creatingColumn()">
+              {{ creatingColumn() ? 'Saving...' : (columnModalMode() === 'create' ? 'Add column' : 'Save name') }}
+            </button>
+          </div>
+        </form>
+      </section>
     </div>
   }
 
