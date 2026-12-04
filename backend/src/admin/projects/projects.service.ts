@@ -146,6 +146,7 @@ export interface ProjectTaskCommentItem {
   taskId: number;
   body: string;
   createdByUserId: number;
+  authorName: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -1843,6 +1844,7 @@ export class ProjectsService {
       taskId: row.task_id,
       body: row.body,
       createdByUserId: row.created_by_user_id,
+      authorName: actorDisplayName(actor),
       createdAt: row.created_at,
       updatedAt: row.updated_at,
     };
@@ -2292,13 +2294,29 @@ export class ProjectsService {
       task_id: number;
       body: string;
       created_by_user_id: number;
+      author_name: string | null;
       created_at: string;
       updated_at: string;
     }>(
-      `SELECT id, task_id, body, created_by_user_id, created_at::text, updated_at::text
-       FROM pcmazing_project_task_comments
-       WHERE project_id = $1 AND task_id = $2
-       ORDER BY created_at ASC, id ASC`,
+      `SELECT
+        c.id,
+        c.task_id,
+        c.body,
+        c.created_by_user_id,
+        (
+          SELECT activity.actor_name
+          FROM pcmazing_project_task_activity_log activity
+          WHERE activity.task_id = c.task_id
+            AND activity.action_type = 'comment_added'
+            AND activity.meta_json ->> 'commentId' = c.id::text
+          ORDER BY activity.id DESC
+          LIMIT 1
+        ) AS author_name,
+        c.created_at::text,
+        c.updated_at::text
+       FROM pcmazing_project_task_comments c
+       WHERE c.project_id = $1 AND c.task_id = $2
+       ORDER BY c.created_at ASC, c.id ASC`,
       [projectId, taskId],
     );
 
@@ -2307,6 +2325,7 @@ export class ProjectsService {
       taskId: row.task_id,
       body: row.body,
       createdByUserId: row.created_by_user_id,
+      authorName: row.author_name,
       createdAt: row.created_at,
       updatedAt: row.updated_at,
     }));

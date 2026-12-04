@@ -1761,6 +1761,7 @@ export interface ProjectTaskCommentItem {
   taskId: number;
   body: string;
   createdByUserId: number;
+  authorName: string | null;
   createdAt: string;
   updatedAt: string;
 }
