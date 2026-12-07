@@ -1691,13 +1691,7 @@ export interface ProjectWritePayload {
 }
 
 export type ProjectBoardStatus = 'epics' | ProjectTaskStatus;
-export type ProjectTaskStatus =
-  | 'backlog'
-  | 'todo'
-  | 'in_progress'
-  | 'in_review'
-  | 'testing'
-  | 'done';
+export type ProjectTaskStatus = string;
 export type ProjectTaskPriority = 'low' | 'medium' | 'high' | 'urgent';
 export type ProjectTaskActivityActionType =
   | 'created'
@@ -1761,6 +1755,7 @@ export interface ProjectTaskCommentItem {
   taskId: number;
   body: string;
   createdByUserId: number;
+  authorName: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -3532,6 +3527,22 @@ export class AdminApiService {
   ) {
     return this.http.patch<MessageResponse<ProjectEpicItem>>(
       `${APP_CONFIG.apiUrl}/admin/projects/${projectId}/epics/${epicId}/move`,
+      payload,
+      { headers: this.headers() },
+    );
+  }
+
+  createProjectTaskColumn(projectId: number, payload: { title?: string }) {
+    return this.http.post<MessageResponse<{ key: ProjectTaskStatus; label: string }>>(
+      `${APP_CONFIG.apiUrl}/admin/projects/${projectId}/task-columns`,
+      payload,
+      { headers: this.headers() },
+    );
+  }
+
+  updateProjectTaskColumn(projectId: number, columnKey: string, payload: { title: string }) {
+    return this.http.patch<MessageResponse<{ key: ProjectTaskStatus; label: string }>>(
+      `${APP_CONFIG.apiUrl}/admin/projects/${projectId}/task-columns/${encodeURIComponent(columnKey)}`,
       payload,
       { headers: this.headers() },
     );

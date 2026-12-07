@@ -21,10 +21,12 @@ import { RolesGuard } from '../rbac/roles.guard';
 import { CreateProjectDto, ProjectUserRefDto } from './dto/create-project.dto';
 import {
   CreateProjectTaskDto,
+  CreateProjectTaskColumnDto,
   MoveProjectEpicDto,
   MoveProjectTaskDto,
   SetCurrentPhaseDto,
   UpdateProjectTaskDto,
+  UpdateProjectTaskColumnDto,
 } from './dto/project-task.dto';
 import { CreateProjectTaskCommentDto } from './dto/task-activity.dto';
 import { ProjectActor, ProjectsService } from './projects.service';
@@ -132,6 +134,35 @@ export class ProjectsController {
     return this.projectsService.setCurrentPhase(id, dto).then((data) => ({
       success: true,
       message: 'Current phase updated.',
+      data,
+    }));
+  }
+
+  @Post(':id/task-columns')
+  async createTaskColumn(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: CreateProjectTaskColumnDto,
+    @Req() req: Request & { user?: AdminJwtPayload },
+  ) {
+    await this.projectsService.assertCanAccessProject(id, this.actorFrom(req));
+    return this.projectsService.createTaskColumn(id, dto).then((data) => ({
+      success: true,
+      message: 'Task column created.',
+      data,
+    }));
+  }
+
+  @Patch(':id/task-columns/:columnKey')
+  async updateTaskColumn(
+    @Param('id', ParseIntPipe) id: number,
+    @Param('columnKey') columnKey: string,
+    @Body() dto: UpdateProjectTaskColumnDto,
+    @Req() req: Request & { user?: AdminJwtPayload },
+  ) {
+    await this.projectsService.assertCanAccessProject(id, this.actorFrom(req));
+    return this.projectsService.updateTaskColumn(id, columnKey, dto).then((data) => ({
+      success: true,
+      message: 'Task column renamed.',
       data,
     }));
   }

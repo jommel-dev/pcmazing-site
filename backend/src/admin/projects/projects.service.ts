@@ -19,11 +19,12 @@ import { ProspectContractDto } from '../marketing/dto/prospect-contract.dto';
 import { assertDealContractReadyForSigning } from '../marketing/deal-contract-validation.util';
 import {
   CreateProjectTaskDto,
+  CreateProjectTaskColumnDto,
   MoveProjectEpicDto,
   MoveProjectTaskDto,
-  PROJECT_BOARD_STATUSES,
   PROJECT_TASK_STATUSES,
   SetCurrentPhaseDto,
+  UpdateProjectTaskColumnDto,
   UpdateProjectTaskDto,
 } from './dto/project-task.dto';
 import { deduplicateProjectUserRefs } from './project-assignments.util';
@@ -44,8 +45,17 @@ import {
 import { ProjectTaskNotificationService } from './project-task-notification.service';
 
 type UserSource = 'pcmazing_admin_users' | 'tblusers';
-type BoardStatus = (typeof PROJECT_BOARD_STATUSES)[number];
-type TaskStatus = (typeof PROJECT_TASK_STATUSES)[number];
+type BoardStatus = string;
+type TaskStatus = string;
+const DEFAULT_TASK_COLUMN_LABELS: Record<string, string> = {
+  epics: 'Epics',
+  backlog: 'Backlog',
+  todo: 'To Do',
+  in_progress: 'In Progress',
+  in_review: 'In Review',
+  testing: 'Testing',
+  done: 'Done',
+};
 type SqlQueryable = {
   query: <T = unknown>(
     text: string,
@@ -146,6 +156,7 @@ export interface ProjectTaskCommentItem {
   taskId: number;
   body: string;
   createdByUserId: number;
+  authorName: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -228,7 +239,6 @@ export class ProjectsService {
     if (!(await tableExists(this.databaseService, 'pcmazing_project_phases'))) {
       throw new ServiceUnavailableException('Project phases table is not available. Run migration 30.');
     }
-
     const boardStatusColumn = await this.databaseService.query<{ count: string }>(
       `SELECT COUNT(*)::text AS count
        FROM information_schema.columns
@@ -1199,15 +1209,50 @@ export class ProjectsService {
       ? await this.listTasksForPhase(projectId, selectedPhaseId)
       : [];
 
+    const hasCustomColumnTable = await tableExists(
+      this.databaseService,
+      'pcmazing_project_task_columns',
+    );
+    const customColumns = hasCustomColumnTable
+      ? await this.databaseService.query<{
+          id: string | number;
+          title: string;
+          sort_order: number;
+        }>(
+          `SELECT id, title, sort_order
+           FROM pcmazing_project_task_columns
+           WHERE project_id = $1
+           ORDER BY sort_order ASC, id ASC`,
+          [projectId],
+        )
+      : { rows: [] as Array<{ id: string | number; title: string; sort_order: number }> };
+
+    const hasColumnLabelsTable = await tableExists(
+      this.databaseService,
+      'pcmazing_project_task_column_labels',
+    );
+    const savedLabels = hasColumnLabelsTable
+      ? await this.databaseService.query<{ column_key: string; title: string }>(
+          `SELECT column_key, title
+           FROM pcmazing_project_task_column_labels
+           WHERE project_id = $1`,
+          [projectId],
+        )
+      : { rows: [] as Array<{ column_key: string; title: string }> };
+    const labelsByKey = new Map<string, string>(
+      savedLabels.rows.map((row) => [row.column_key, row.title] as const),
+    );
+
     return {
       columns: [
-        { key: 'epics', label: 'Epics' },
-        { key: 'backlog', label: 'Backlog' },
-        { key: 'todo', label: 'To Do' },
-        { key: 'in_progress', label: 'In Progress' },
-        { key: 'in_review', label: 'In Review' },
-        { key: 'testing', label: 'Testing' },
-        { key: 'done', label: 'Done' },
+        ...Object.entries(DEFAULT_TASK_COLUMN_LABELS).map(([key, label]) => ({
+          key,
+          label: labelsByKey.get(key) ?? label,
+        })),
+        ...customColumns.rows.map((column) => ({
+          key: `custom_${column.id}`,
+          label: column.title,
+        })),
       ],
       phases: await this.listPhases(projectId),
       epics,
@@ -1215,6 +1260,82 @@ export class ProjectsService {
       currentPhaseId,
       selectedPhaseId,
     };
+  }
+
+  async createTaskColumn(
+    projectId: number,
+    dto: CreateProjectTaskColumnDto,
+  ): Promise<{ key: string; label: string }> {
+    await this.ensureReady();
+    await this.getById(projectId);
+    await this.ensureCustomTaskColumnsReady();
+
+    const count = await this.databaseService.query<{ count: string }>(
+      `SELECT COUNT(*)::text AS count FROM pcmazing_project_task_columns WHERE project_id = $1`,
+      [projectId],
+    );
+    const defaultTitle = `Column ${Number(count.rows[0]?.count ?? 0) + 1}`;
+    const title = dto.title?.trim() || defaultTitle;
+    const order = await this.databaseService.query<{ next_order: number }>(
+      `SELECT COALESCE(MAX(sort_order), -1) + 1 AS next_order
+       FROM pcmazing_project_task_columns WHERE project_id = $1`,
+      [projectId],
+    );
+    const created = await this.databaseService.query<{ id: string | number }>(
+      `INSERT INTO pcmazing_project_task_columns (project_id, title, sort_order)
+       VALUES ($1, $2, $3)
+       RETURNING id`,
+      [projectId, title, Number(order.rows[0]?.next_order ?? 0)],
+    );
+
+    return { key: `custom_${created.rows[0].id}`, label: title };
+  }
+
+  async updateTaskColumn(
+    projectId: number,
+    columnKey: string,
+    dto: UpdateProjectTaskColumnDto,
+  ): Promise<{ key: string; label: string }> {
+    await this.ensureReady();
+    await this.getById(projectId);
+    const title = dto.title.trim();
+    if (!title) {
+      throw new BadRequestException('Column name is required.');
+    }
+
+    const customColumnId = /^custom_([1-9][0-9]*)$/.exec(columnKey)?.[1];
+    if (customColumnId) {
+      await this.ensureCustomTaskColumnsReady();
+      const updated = await this.databaseService.query<{ id: string | number }>(
+        `UPDATE pcmazing_project_task_columns
+         SET title = $1, updated_at = NOW()
+         WHERE id = $2 AND project_id = $3
+         RETURNING id`,
+        [title, customColumnId, projectId],
+      );
+      if (!updated.rows[0]) {
+        throw new NotFoundException('Task column not found.');
+      }
+      return { key: columnKey, label: title };
+    }
+
+    if (!Object.prototype.hasOwnProperty.call(DEFAULT_TASK_COLUMN_LABELS, columnKey)) {
+      throw new BadRequestException('Selected task column is not valid.');
+    }
+    if (!(await tableExists(this.databaseService, 'pcmazing_project_task_column_labels'))) {
+      throw new ServiceUnavailableException(
+        'Task column renaming is not available. Apply migration 092_project_task_column_labels.sql.',
+      );
+    }
+
+    await this.databaseService.query(
+      `INSERT INTO pcmazing_project_task_column_labels (project_id, column_key, title)
+       VALUES ($1, $2, $3)
+       ON CONFLICT (project_id, column_key)
+       DO UPDATE SET title = EXCLUDED.title, updated_at = NOW()`,
+      [projectId, columnKey, title],
+    );
+    return { key: columnKey, label: title };
   }
 
   async setCurrentPhase(projectId: number, dto: SetCurrentPhaseDto): Promise<{
@@ -1325,6 +1446,7 @@ export class ProjectsService {
     await this.assertEpicBelongsToProject(projectId, dto.epicId);
 
     const status = dto.status ?? 'todo';
+    await this.assertTaskStatusAvailable(projectId, status);
     const priority = dto.priority ?? 'medium';
     let assigneeId: number | null = null;
     let assigneeSource: UserSource | null = null;
@@ -1461,6 +1583,7 @@ export class ProjectsService {
       changedFields.push('description');
     }
     if (dto.status !== undefined) {
+      await this.assertTaskStatusAvailable(projectId, dto.status);
       params.push(dto.status);
       updates.push(`status = $${params.length}`);
       changedFields.push('status');
@@ -1581,6 +1704,7 @@ export class ProjectsService {
     actor?: ProjectActor | null,
   ): Promise<ProjectTaskItem> {
     await this.ensureReady();
+    await this.assertTaskStatusAvailable(projectId, dto.status);
     const task = await this.getTaskById(projectId, taskId);
     const activityContext = await this.resolveTaskActivityContext(projectId, task);
 
@@ -1843,6 +1967,7 @@ export class ProjectsService {
       taskId: row.task_id,
       body: row.body,
       createdByUserId: row.created_by_user_id,
+      authorName: actorDisplayName(actor),
       createdAt: row.created_at,
       updatedAt: row.updated_at,
     };
@@ -2292,13 +2417,29 @@ export class ProjectsService {
       task_id: number;
       body: string;
       created_by_user_id: number;
+      author_name: string | null;
       created_at: string;
       updated_at: string;
     }>(
-      `SELECT id, task_id, body, created_by_user_id, created_at::text, updated_at::text
-       FROM pcmazing_project_task_comments
-       WHERE project_id = $1 AND task_id = $2
-       ORDER BY created_at ASC, id ASC`,
+      `SELECT
+        c.id,
+        c.task_id,
+        c.body,
+        c.created_by_user_id,
+        (
+          SELECT activity.actor_name
+          FROM pcmazing_project_task_activity_log activity
+          WHERE activity.task_id = c.task_id
+            AND activity.action_type = 'comment_added'
+            AND activity.meta_json ->> 'commentId' = c.id::text
+          ORDER BY activity.id DESC
+          LIMIT 1
+        ) AS author_name,
+        c.created_at::text,
+        c.updated_at::text
+       FROM pcmazing_project_task_comments c
+       WHERE c.project_id = $1 AND c.task_id = $2
+       ORDER BY c.created_at ASC, c.id ASC`,
       [projectId, taskId],
     );
 
@@ -2307,6 +2448,7 @@ export class ProjectsService {
       taskId: row.task_id,
       body: row.body,
       createdByUserId: row.created_by_user_id,
+      authorName: row.author_name,
       createdAt: row.created_at,
       updatedAt: row.updated_at,
     }));
@@ -2886,6 +3028,35 @@ export class ProjectsService {
     );
     if (!result.rows[0]) {
       throw new BadRequestException('Selected epic does not belong to this project.');
+    }
+  }
+
+  private async assertTaskStatusAvailable(projectId: number, status: string): Promise<void> {
+    if ((PROJECT_TASK_STATUSES as readonly string[]).includes(status)) {
+      return;
+    }
+
+    const customColumnId = /^custom_([1-9][0-9]*)$/.exec(status)?.[1];
+    if (!customColumnId) {
+      throw new BadRequestException('Selected task column is not valid.');
+    }
+
+    await this.ensureCustomTaskColumnsReady();
+
+    const column = await this.databaseService.query<{ id: string | number }>(
+      `SELECT id FROM pcmazing_project_task_columns WHERE id = $1 AND project_id = $2`,
+      [customColumnId, projectId],
+    );
+    if (!column.rows[0]) {
+      throw new BadRequestException('Selected task column does not belong to this project.');
+    }
+  }
+
+  private async ensureCustomTaskColumnsReady(): Promise<void> {
+    if (!(await tableExists(this.databaseService, 'pcmazing_project_task_columns'))) {
+      throw new ServiceUnavailableException(
+        'Custom task columns are not available. Apply migration 091_project_task_custom_columns.sql.',
+      );
     }
   }
 

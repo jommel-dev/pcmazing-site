@@ -3,6 +3,7 @@ import {
   IsDateString,
   IsIn,
   IsInt,
+  Matches,
   IsOptional,
   IsString,
   MaxLength,
@@ -34,6 +35,8 @@ export const PROJECT_EPIC_BOARD_STATUSES = ['epics'] as const;
 
 export const PROJECT_TASK_PRIORITIES = ['low', 'medium', 'high', 'urgent'] as const;
 
+const PROJECT_TASK_STATUS_PATTERN = /^(backlog|todo|in_progress|in_review|testing|done|custom_[1-9][0-9]*)$/;
+
 export class CreateProjectTaskDto {
   @IsString()
   @MaxLength(200)
@@ -45,8 +48,9 @@ export class CreateProjectTaskDto {
   description?: string;
 
   @IsOptional()
-  @IsIn(PROJECT_TASK_STATUSES)
-  status?: (typeof PROJECT_TASK_STATUSES)[number];
+  @IsString()
+  @Matches(PROJECT_TASK_STATUS_PATTERN)
+  status?: string;
 
   @IsOptional()
   @IsIn(PROJECT_TASK_PRIORITIES)
@@ -79,8 +83,9 @@ export class UpdateProjectTaskDto {
   description?: string;
 
   @IsOptional()
-  @IsIn(PROJECT_TASK_STATUSES)
-  status?: (typeof PROJECT_TASK_STATUSES)[number];
+  @IsString()
+  @Matches(PROJECT_TASK_STATUS_PATTERN)
+  status?: string;
 
   @IsOptional()
   @IsIn(PROJECT_TASK_PRIORITIES)
@@ -109,8 +114,9 @@ export class UpdateProjectTaskDto {
 }
 
 export class MoveProjectTaskDto {
-  @IsIn(PROJECT_TASK_STATUSES)
-  status!: (typeof PROJECT_TASK_STATUSES)[number];
+  @IsString()
+  @Matches(PROJECT_TASK_STATUS_PATTERN)
+  status!: string;
 
   @Type(() => Number)
   @IsInt()
@@ -133,4 +139,17 @@ export class SetCurrentPhaseDto {
   @IsInt()
   @Min(1)
   phaseId!: number;
+}
+
+export class CreateProjectTaskColumnDto {
+  @IsOptional()
+  @IsString()
+  @MaxLength(100)
+  title?: string;
+}
+
+export class UpdateProjectTaskColumnDto {
+  @IsString()
+  @MaxLength(100)
+  title!: string;
 }

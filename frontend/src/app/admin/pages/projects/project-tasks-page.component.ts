@@ -1,4 +1,5 @@
-import { Component, computed, inject, OnInit, signal } from '@angular/core';
+import { Component, computed, ElementRef, HostListener, inject, OnInit, signal, ViewChild } from '@angular/core';
+import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { HttpErrorResponse } from '@angular/common/http';
@@ -20,6 +21,7 @@ import {
   ProjectUserSummary,
 } from '../../services/admin-api.service';
 import { AdminAuthService } from '../../services/admin-auth.service';
+import { AdminPageTitleService } from '../../services/admin-page-title.service';
 import {
   addPendingTaskAttachments,
   dataTransferHasOsFiles,
@@ -41,15 +43,39 @@ type TaskDetailTab = 'details' | 'history';
 
 @Component({
   selector: 'app-project-tasks-page',
-  imports: [FormsModule, RouterLink],
+  imports: [CommonModule, FormsModule, RouterLink],
   templateUrl: './project-tasks-page.component.html',
+  styles: [`
+    :host button:not(:disabled) {
+      transition: background-color 160ms ease, border-color 160ms ease, color 160ms ease, box-shadow 160ms ease, transform 160ms ease;
+    }
+    :host button.bg-pcmazing-500:hover {
+      border: 1px solid #0047ff;
+      background-color: #fff;
+      color: #0047ff;
+    }
+    :host button.bg-red-600:hover {
+      border: 1px solid #dc2626;
+      background-color: #fff;
+      color: #dc2626;
+    }
+    :host button.bg-white:hover {
+      border-color: #0047ff;
+      color: #0047ff;
+      box-shadow: 0 2px 8px rgb(0 71 255 / 12%);
+    }
+    :host button:not(:disabled):hover {
+      transform: translateY(-1px);
+    }
+  `],
   host: {
-    class: 'block h-full',
+    class: 'project-task-board block h-full',
   },
 })
 export class ProjectTasksPageComponent implements OnInit {
   private readonly adminApi = inject(AdminApiService);
   private readonly adminAuth = inject(AdminAuthService);
+  private readonly pageTitleService = inject(AdminPageTitleService);
   private readonly route = inject(ActivatedRoute);
 
   readonly loading = signal(true);
@@ -57,6 +83,13 @@ export class ProjectTasksPageComponent implements OnInit {
   readonly error = signal('');
   readonly project = signal<ProjectDetail | null>(null);
   readonly columns = signal<Array<{ key: ProjectBoardStatus; label: string }>>([]);
+  readonly creatingColumn = signal(false);
+  readonly columnModalOpen = signal(false);
+  readonly columnModalMode = signal<'create' | 'rename'>('create');
+  readonly columnNameDraft = signal('');
+  readonly suggestedColumnName = signal('Column 1');
+  readonly editingColumnKey = signal<string | null>(null);
+  readonly columnNameError = signal('');
   readonly phases = signal<ProjectPhaseItem[]>([]);
   readonly epics = signal<ProjectEpicItem[]>([]);
   readonly tasks = signal<ProjectTaskItem[]>([]);
@@ -65,6 +98,10 @@ export class ProjectTasksPageComponent implements OnInit {
   readonly assignees = signal<ProjectUserSummary[]>([]);
 
   readonly viewMode = signal<TasksViewMode>('board');
+  readonly canScrollBoardLeft = signal(false);
+  readonly canScrollBoardRight = signal(false);
+  private boardScrollerElement: HTMLDivElement | null = null;
+  private boardResizeObserver: ResizeObserver | null = null;
   readonly historyLoading = signal(false);
   readonly historyError = signal('');
   readonly historyItems = signal<ProjectTaskActivityItem[]>([]);
@@ -74,6 +111,10 @@ export class ProjectTasksPageComponent implements OnInit {
 
   readonly modalOpen = signal(false);
   readonly editingTaskId = signal<number | null>(null);
+  readonly editorTask = signal<ProjectTaskDetail | null>(null);
+  readonly editorLoading = signal(false);
+  readonly taskToDelete = signal<ProjectTaskItem | null>(null);
+  readonly deletingTask = signal(false);
   readonly modalError = signal('');
   readonly draftEpicId = signal<number | null>(null);
   readonly draftTitle = signal('');
@@ -106,15 +147,29 @@ export class ProjectTasksPageComponent implements OnInit {
 
   readonly dragging = signal<DragPayload | null>(null);
   readonly priorities: ProjectTaskPriority[] = ['low', 'medium', 'high', 'urgent'];
-  readonly taskStatuses: ProjectTaskStatus[] = [
-    'backlog',
-    'todo',
-    'in_progress',
-    'in_review',
-    'testing',
-    'done',
-  ];
+  readonly taskStatuses = computed(() =>
+    this.columns()
+      .map((column) => column.key)
+      .filter((key): key is ProjectTaskStatus => key !== 'epics'),
+  );
   readonly projectId = computed(() => Number(this.route.snapshot.paramMap.get('id')));
+
+  @ViewChild('boardScroller')
+  set boardScroller(ref: ElementRef<HTMLDivElement> | undefined) {
+    this.boardResizeObserver?.disconnect();
+    this.boardResizeObserver = null;
+    this.boardScrollerElement = ref?.nativeElement ?? null;
+    if (this.boardScrollerElement) {
+      if (typeof ResizeObserver !== 'undefined') {
+        this.boardResizeObserver = new ResizeObserver(() => this.updateBoardScrollButtons());
+        this.boardResizeObserver.observe(this.boardScrollerElement);
+      }
+      requestAnimationFrame(() => this.updateBoardScrollButtons());
+    } else {
+      this.canScrollBoardLeft.set(false);
+      this.canScrollBoardRight.set(false);
+    }
+  }
 
   selectedPhase(): ProjectPhaseItem | null {
     const id = this.selectedPhaseId();
@@ -141,8 +196,98 @@ export class ProjectTasksPageComponent implements OnInit {
       return;
     }
     this.viewMode.set(mode);
+    if (mode === 'board') {
+      requestAnimationFrame(() => this.updateBoardScrollButtons());
+    }
     if (mode === 'history') {
       await this.loadHistory(1);
+    }
+  }
+
+  scrollBoard(direction: -1 | 1): void {
+    const board = this.boardScrollerElement;
+    if (!board) return;
+
+    board.scrollBy({ left: direction * Math.max(280, board.clientWidth * 0.75), behavior: 'smooth' });
+  }
+
+  updateBoardScrollButtons(): void {
+    const board = this.boardScrollerElement;
+    if (!board) {
+      this.canScrollBoardLeft.set(false);
+      this.canScrollBoardRight.set(false);
+      return;
+    }
+
+    const maxScrollLeft = Math.max(0, board.scrollWidth - board.clientWidth);
+    this.canScrollBoardLeft.set(board.scrollLeft > 2);
+    this.canScrollBoardRight.set(board.scrollLeft < maxScrollLeft - 2);
+  }
+
+  @HostListener('window:resize')
+  onWindowResize(): void {
+    this.updateBoardScrollButtons();
+  }
+
+  openAddTaskColumnModal(): void {
+    const customColumnCount = this.columns().filter((column) => column.key.startsWith('custom_')).length;
+    const suggestedTitle = `Column ${customColumnCount + 1}`;
+    this.columnModalMode.set('create');
+    this.editingColumnKey.set(null);
+    this.suggestedColumnName.set(suggestedTitle);
+    this.columnNameDraft.set(suggestedTitle);
+    this.columnNameError.set('');
+    this.columnModalOpen.set(true);
+  }
+
+  openRenameTaskColumnModal(column: { key: ProjectBoardStatus; label: string }): void {
+    this.columnModalMode.set('rename');
+    this.editingColumnKey.set(column.key);
+    this.suggestedColumnName.set(column.label);
+    this.columnNameDraft.set(column.label);
+    this.columnNameError.set('');
+    this.columnModalOpen.set(true);
+  }
+
+  closeTaskColumnModal(): void {
+    if (!this.creatingColumn()) {
+      this.columnModalOpen.set(false);
+      this.columnNameError.set('');
+    }
+  }
+
+  async saveTaskColumn(): Promise<void> {
+    const title = this.columnNameDraft().trim() ||
+      (this.columnModalMode() === 'create' ? this.suggestedColumnName() : '');
+    if (!title) {
+      this.columnNameError.set('Enter a name for this column.');
+      return;
+    }
+
+    this.creatingColumn.set(true);
+    this.columnNameError.set('');
+    try {
+      if (this.columnModalMode() === 'create') {
+        const response = await firstValueFrom(
+          this.adminApi.createProjectTaskColumn(this.projectId(), { title }),
+        );
+        this.columns.update((columns) => [...columns, response.data]);
+        requestAnimationFrame(() => this.updateBoardScrollButtons());
+      } else {
+        const key = this.editingColumnKey();
+        if (!key) return;
+        const response = await firstValueFrom(
+          this.adminApi.updateProjectTaskColumn(this.projectId(), key, { title }),
+        );
+        this.columns.update((columns) =>
+          columns.map((column) => column.key === response.data.key ? response.data : column),
+        );
+      }
+      this.columnModalOpen.set(false);
+    } catch (error: unknown) {
+      this.columnNameError.set(this.readError(error, 'Unable to save the column name.'));
+    } finally {
+      this.creatingColumn.set(false);
     }
   }
 
@@ -301,6 +446,8 @@ export class ProjectTasksPageComponent implements OnInit {
     }
     this.clearPendingCreateAttachments();
     this.editingTaskId.set(null);
+    this.editorTask.set(null);
+    this.editorLoading.set(false);
     this.draftEpicId.set(targetEpicId);
     this.draftTitle.set('');
     this.draftDescription.set('');
@@ -312,7 +459,10 @@ export class ProjectTasksPageComponent implements OnInit {
     this.modalOpen.set(true);
   }
 
-  openEditModal(task: ProjectTaskItem): void {
+  async openEditModal(task: ProjectTaskItem): Promise<void> {
+    if (this.detailOpen()) {
+      this.closeDetail();
+    }
     this.clearPendingCreateAttachments();
     this.editingTaskId.set(task.id);
     this.draftEpicId.set(task.epicId);
@@ -325,13 +475,48 @@ export class ProjectTasksPageComponent implements OnInit {
     );
     this.draftDueDate.set(task.dueDate ?? '');
     this.modalError.set('');
+    this.detailAttachmentError.set('');
+    this.detailImageDropActive.set(false);
+    this.detailTab.set('details');
+    this.editorTask.set(null);
+    this.editorLoading.set(true);
     this.modalOpen.set(true);
+
+    try {
+      const response = await firstValueFrom(
+        this.adminApi.getProjectTaskDetail(this.projectId(), task.id),
+      );
+      const detail = response.data;
+      this.editorTask.set({
+        ...detail,
+        id: Number(detail.id),
+        epicId: detail.epicId == null ? null : Number(detail.epicId),
+        comments: (detail.comments ?? []).map((comment) => ({
+          ...comment,
+          id: Number(comment.id),
+          taskId: Number(comment.taskId),
+        })),
+        attachments: (detail.attachments ?? []).map((file) => ({
+          ...file,
+          id: Number(file.id),
+          taskId: Number(file.taskId),
+        })),
+      });
+    } catch {
+      this.modalError.set('Unable to load task attachments.');
+    } finally {
+      this.editorLoading.set(false);
+    }
   }
 
   closeModal(): void {
     this.clearPendingCreateAttachments();
     this.modalOpen.set(false);
     this.modalError.set('');
+    this.editorTask.set(null);
+    this.editorLoading.set(false);
+    this.detailAttachmentError.set('');
+    this.detailImageDropActive.set(false);
   }
 
   onCreateAttachmentsSelected(event: Event): void {
@@ -515,7 +700,7 @@ export class ProjectTasksPageComponent implements OnInit {
         await this.reloadBoard(this.selectedPhaseId());
         if (uploadSummary.failed > 0) {
           this.error.set(
-            `Task created, but ${uploadSummary.failed} of ${uploadSummary.total} image(s) failed to upload. Open the task and use Evidence & files to retry.`,
+            `Task created, but ${uploadSummary.failed} of ${uploadSummary.total} image(s) failed to upload. Open the task and choose Edit task to retry.`,
           );
         } else {
           this.error.set('');
@@ -533,9 +718,6 @@ export class ProjectTasksPageComponent implements OnInit {
         );
         this.closeModal();
         await this.reloadBoard(this.selectedPhaseId());
-        if (this.detailOpen()) {
-          await this.openTaskDetail(editId);
-        }
       }
     } catch {
       this.modalError.set('Unable to save task.');
@@ -544,18 +726,33 @@ export class ProjectTasksPageComponent implements OnInit {
     }
   }
 
-  async deleteTask(task: ProjectTaskItem): Promise<void> {
-    if (!confirm(`Delete task "${task.title}"?`)) {
+  deleteTask(task: ProjectTaskItem): void {
+    this.taskToDelete.set(task);
+  }
+
+  cancelDeleteTask(): void {
+    if (!this.deletingTask()) {
+      this.taskToDelete.set(null);
+    }
+  }
+
+  async confirmDeleteTask(): Promise<void> {
+    const task = this.taskToDelete();
+    if (!task || this.deletingTask()) {
       return;
     }
+    this.deletingTask.set(true);
     try {
       await firstValueFrom(this.adminApi.deleteProjectTask(this.projectId(), task.id));
       if (this.detailTask()?.id === task.id) {
         this.closeDetail();
       }
+      this.taskToDelete.set(null);
       await this.reloadBoard(this.selectedPhaseId());
     } catch {
       this.error.set('Unable to delete task.');
+    } finally {
+      this.deletingTask.set(false);
     }
   }
 
@@ -725,11 +922,12 @@ export class ProjectTasksPageComponent implements OnInit {
   }
 
   async deleteAttachment(attachment: ProjectTaskAttachmentItem): Promise<void> {
-    const task = this.detailTask();
+    const task = this.editorTask();
     if (!task || !confirm(`Delete "${attachment.fileName}"?`)) {
       return;
     }
     this.detailSaving.set(true);
+    this.detailAttachmentError.set('');
     try {
       await firstValueFrom(
         this.adminApi.deleteProjectTaskAttachment(
@@ -738,10 +936,10 @@ export class ProjectTasksPageComponent implements OnInit {
           attachment.id,
         ),
       );
-      await this.refreshDetailAfterMutation(task.id);
+      await this.refreshEditorTaskAfterMutation(task.id);
       await this.reloadBoard(this.selectedPhaseId());
     } catch {
-      this.detailError.set('Unable to delete attachment.');
+      this.detailAttachmentError.set('Unable to delete attachment.');
     } finally {
       this.detailSaving.set(false);
     }
@@ -944,6 +1142,7 @@ export class ProjectTasksPageComponent implements OnInit {
         firstValueFrom(this.adminApi.listProjectTasks(this.projectId())),
       ]);
       this.project.set(projectResponse.data);
+      this.pageTitleService.setTitle(projectResponse.data.name);
       this.applyBoard(boardResponse.data);
 
       const project = projectResponse.data;
@@ -1055,7 +1254,7 @@ export class ProjectTasksPageComponent implements OnInit {
   }
 
   private async uploadDetailAttachments(files: File[]): Promise<void> {
-    const task = this.detailTask();
+    const task = this.editorTask();
     if (!task || !files.length) {
       return;
     }
@@ -1077,7 +1276,6 @@ export class ProjectTasksPageComponent implements OnInit {
     }
 
     this.detailSaving.set(true);
-    this.detailError.set('');
     this.detailAttachmentError.set(errors[0] ?? '');
     let failed = 0;
     try {
@@ -1090,7 +1288,7 @@ export class ProjectTasksPageComponent implements OnInit {
           failed += 1;
         }
       }
-      await this.refreshDetailAfterMutation(task.id);
+      await this.refreshEditorTaskAfterMutation(task.id);
       await this.reloadBoard(this.selectedPhaseId());
       if (failed > 0) {
         this.detailAttachmentError.set(
@@ -1100,10 +1298,32 @@ export class ProjectTasksPageComponent implements OnInit {
         this.detailAttachmentError.set('');
       }
     } catch {
-      this.detailError.set('Unable to upload attachment.');
+      this.detailAttachmentError.set('Unable to upload attachment.');
     } finally {
       this.detailSaving.set(false);
     }
+  }
+
+  private async refreshEditorTaskAfterMutation(taskId: number): Promise<void> {
+    const response = await firstValueFrom(
+      this.adminApi.getProjectTaskDetail(this.projectId(), taskId),
+    );
+    const detail = response.data;
+    this.editorTask.set({
+      ...detail,
+      id: Number(detail.id),
+      epicId: detail.epicId == null ? null : Number(detail.epicId),
+      comments: (detail.comments ?? []).map((comment) => ({
+        ...comment,
+        id: Number(comment.id),
+        taskId: Number(comment.taskId),
+      })),
+      attachments: (detail.attachments ?? []).map((file) => ({
+        ...file,
+        id: Number(file.id),
+        taskId: Number(file.taskId),
+      })),
+    });
   }
 
   private async refreshDetailAfterMutation(taskId: number): Promise<void> {

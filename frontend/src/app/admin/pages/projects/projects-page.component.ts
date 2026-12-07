@@ -6,6 +6,7 @@ import { firstValueFrom } from 'rxjs';
 import { isDeveloperOrPm, isSuperAdmin } from '../../rbac/admin-roles';
 import {
   AdminApiService,
+  ProjectDetail,
   ProjectListItem,
   ProjectUserSummary,
 } from '../../services/admin-api.service';
@@ -26,6 +27,10 @@ export class ProjectsPageComponent implements OnInit {
   readonly loading = signal(true);
   readonly error = signal('');
   readonly projects = signal<ProjectListItem[]>([]);
+  readonly selectedProject = signal<ProjectDetail | null>(null);
+  readonly projectDetailsOpen = signal(false);
+  readonly projectDetailsLoading = signal(false);
+  readonly projectDetailsError = signal('');
   readonly search = signal('');
   readonly createProjectOpen = signal(false);
   readonly createProjectLoading = signal(false);
@@ -131,8 +136,7 @@ export class ProjectsPageComponent implements OnInit {
   }
 
   cancelRoute(): string[] {
-    const id = this.projectId();
-    return id ? ['/admin/projects', String(id)] : ['/admin/projects'];
+    return ['/admin/projects'];
   }
 
   filteredProjects(): ProjectListItem[] {
@@ -153,6 +157,27 @@ export class ProjectsPageComponent implements OnInit {
         .toLowerCase();
       return haystack.includes(query);
     });
+  }
+
+  async openProjectDetails(project: ProjectListItem): Promise<void> {
+    this.projectDetailsOpen.set(true);
+    this.selectedProject.set(null);
+    this.projectDetailsError.set('');
+    this.projectDetailsLoading.set(true);
+    try {
+      const response = await firstValueFrom(this.adminApi.getProject(project.id));
+      this.selectedProject.set(response.data);
+    } catch {
+      this.projectDetailsError.set('Unable to load project details.');
+    } finally {
+      this.projectDetailsLoading.set(false);
+    }
+  }
+
+  closeProjectDetails(): void {
+    this.projectDetailsOpen.set(false);
+    this.selectedProject.set(null);
+    this.projectDetailsError.set('');
   }
 
   get modulesForm(): FormArray {
@@ -383,7 +408,7 @@ export class ProjectsPageComponent implements OnInit {
       const response = id
         ? await firstValueFrom(this.adminApi.updateProject(id, payload))
         : await firstValueFrom(this.adminApi.createProject(payload));
-      await this.router.navigate(['/admin/projects', response.data.id]);
+      await this.router.navigate(id ? ['/admin/projects'] : ['/admin/projects', response.data.id]);
     } catch (err: unknown) {
       const message =
         typeof err === 'object'
